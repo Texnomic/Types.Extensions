@@ -1,0 +1,23 @@
+<Solution>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="CHANGELOG.md" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Build.targets" />
+    <File Path="Directory.Packages.props" />
+    <File Path="LICENSE" />
+    <File Path="README.md" />
+    <File Path="global.json" />
+  </Folder>
+  <Folder Name="/Source/">
+    <Project Path="Source/Texnomic.Types.Extensions/Texnomic.Types.Extensions.csproj" />
+  </Folder>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/Texnomic.Types.Extensions.Tests/Texnomic.Types.Extensions.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Benchmarks/">
+    <Project Path="Benchmarks/Texnomic.Types.Extensions.Benchmarks/Texnomic.Types.Extensions.Benchmarks.csproj" />
+  </Folder>
+</Solution>

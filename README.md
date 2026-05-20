@@ -1,0 +1,180 @@
+# Texnomic.Types.Extensions
+
+[![NuGet](https://img.shields.io/nuget/v/Texnomic.Types.Extensions.svg)](https://www.nuget.org/packages/Texnomic.Types.Extensions/)
+[![Downloads](https://img.shields.io/nuget/dt/Texnomic.Types.Extensions.svg)](https://www.nuget.org/packages/Texnomic.Types.Extensions/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
+
+A focused collection of high-performance extension methods for common .NET 10 types, with first-class support for **Ethereum-style 256-bit word encoding**, **hexadecimal parsing**, **Brotli compression**, and **JSON converters** for `BigInteger` and `byte[]`.
+
+Targets `net10.0` and uses C# 14 *extension blocks* for ergonomic call sites such as `Bytes.ToUInt256()` and `"0xabc".HexToInt64()`.
+
+## Installation
+
+```sh
+dotnet add package Texnomic.Types.Extensions
+```
+
+## Usage
+
+### Hex parsing
+
+```csharp
+using Texnomic.Types.Extensions;
+
+byte[]     Bytes = "0xdeadbeef".HexToBytes();
+int        I32   = "0x1a".HexToInt32();          // 26
+BigInteger U256  = "0xff...ff".HexToUInt256();   // 2^256 - 1
+```
+
+### Ethereum ABI 256-bit word decoding
+
+```csharp
+ReadOnlySpan<byte> Payload = ...;                // ABI-encoded return data
+
+BigInteger[] Words = Payload.ToUInt256Array();   // one BigInteger per 32-byte word
+BigInteger   First = Payload.TakeWord().ToUInt256();
+BigInteger   Next  = Payload.SkipWord().TakeWord().ToUInt256();
+```
+
+### Fixed-width hex (preserves leading zeros)
+
+```csharp
+BigInteger Address = ...;
+string Hex = Address.AsPaddedHex(Width: 20);     // 40-char hex, "0x000...000abc"
+
+byte[] Hash = ...;
+string Bytes32 = Hash.AsPaddedHex(Width: 32);    // 64-char hex
+```
+
+### JSON converters for `BigInteger` and `byte[]`
+
+```csharp
+using Texnomic.Types.Extensions.Json;
+using System.Text.Json;
+
+var Options = new JsonSerializerOptions
+{
+    Converters =
+    {
+        new HexBigIntegerJsonConverter(),
+        new HexByteArrayJsonConverter(),
+    },
+};
+
+// Round-trips "0x..." strings as BigInteger / byte[] transparently.
+var Block = JsonSerializer.Deserialize<EvmBlock>(Json, Options);
+```
+
+Both converters read and write `0x`-prefixed lowercase hexadecimal — the canonical Ethereum JSON-RPC `data` / `quantity` format.
+
+### Zero-allocation writes via `TryWriteBytes`
+
+```csharp
+Span<byte> Buffer = stackalloc byte[32];
+
+if (Value.TryWriteBytes(Buffer, out var Written, IsBigEndian: true))
+{
+    // 'Written' bytes of the encoded payload are now in Buffer.
+}
+```
+
+Available on `int`, `uint`, `long`, `ulong`, `BigInteger`, and `bool`.
+
+### Brotli compression
+
+```csharp
+byte[] Compressed   = Payload.Compress();
+byte[] Decompressed = Compressed.Decompress();
+
+// Async equivalents
+byte[] Zipped       = await Payload.CompressAsync();
+byte[] Unzipped     = await Zipped.DecompressAsync();
+```
+
+### Boyer-Moore byte search
+
+```csharp
+ReadOnlySpan<byte> Data    = ...;
+ReadOnlySpan<byte> Pattern = ...;
+
+int Offset = Data.BoyerMooreIndexOf(Pattern);    // -1 if no match (IndexOf-style)
+List<int> All = Data.BoyerMooreSearch(Pattern);  // every occurrence
+```
+
+### Sync-over-async, deadlock-safe
+
+```csharp
+Func<Task<int>> Work = async () => await ComputeAsync();
+int Result = Work.RunSync();   // runs on TaskScheduler.Default, no captured context
+```
+
+### JSON over WebSocket
+
+```csharp
+await Socket.SendJsonAsync(Request, JsonOptions, CancellationToken);
+
+Memory<byte> Buffer = new byte[64 * 1024];
+var Response = await Socket.ReceiveJsonAsync<MyResponse>(Buffer, JsonOptions, CancellationToken);
+```
+
+### Pooled JSON string reads
+
+```csharp
+public static MyDto Read(ref Utf8JsonReader Reader)
+{
+    var Symbol = Reader.GetStringOptimized();    // interned via StringPool.Shared
+    var Value  = Reader.GetHexUInt256();         // "0x..." → BigInteger
+    return new MyDto(Symbol, Value);
+}
+```
+
+## Module overview
+
+| Source file | Target type | Highlights |
+|---|---|---|
+| [`AsyncExtensions.cs`](Source/Texnomic.Types.Extensions/AsyncExtensions.cs) | `Func<Task>`, `Func<Task<T>>`, `Task<T>` | `RunSync()` |
+| [`BigIntegerExtensions.cs`](Source/Texnomic.Types.Extensions/BigIntegerExtensions.cs) | `BigInteger` | `ToBigDecimal`, `ToBytes`, `TryWriteBytes`, `AsHex`, `AsPaddedHex` |
+| [`BoolExtensions.cs`](Source/Texnomic.Types.Extensions/BoolExtensions.cs) | `bool` | `ToBytes`, `TryWriteBytes`, `AsHex` |
+| [`ByteArrayExtensions.cs`](Source/Texnomic.Types.Extensions/ByteArrayExtensions.cs) | `byte[]` | Span/memory projections, 256-bit decoding, hex / `AsPaddedHex` / Base64, Brotli compression (sync + async) |
+| [`ByteReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/ByteReadOnlySpanExtensions.cs) | `ReadOnlySpan<byte>` | + `TakeWord` / `SkipWord` + `BoyerMooreSearch` / `BoyerMooreIndexOf` |
+| [`ByteSpanExtensions.cs`](Source/Texnomic.Types.Extensions/ByteSpanExtensions.cs) | `Span<byte>` | Writable-span variant |
+| [`ClientWebSocketExtensions.cs`](Source/Texnomic.Types.Extensions/ClientWebSocketExtensions.cs) | `ClientWebSocket` | `SendJsonAsync` / `ReceiveJsonAsync` |
+| [`DecimalExtensions.cs`](Source/Texnomic.Types.Extensions/DecimalExtensions.cs) | `decimal` | `AsHex` |
+| [`IntegerExtensions.cs`](Source/Texnomic.Types.Extensions/IntegerExtensions.cs) | `int`, `uint` | `ToBytes`, `TryWriteBytes`, `AsHex` |
+| [`LongExtensions.cs`](Source/Texnomic.Types.Extensions/LongExtensions.cs) | `long`, `ulong` | `ToBytes`, `TryWriteBytes`, `AsHex` |
+| [`ReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/ReadOnlySpanExtensions.cs) | `ReadOnlySpan<T>` | `Take` / `Skip` + bounds-safe `SafeTake` / `SafeSkip` |
+| [`SpanExtensions.cs`](Source/Texnomic.Types.Extensions/SpanExtensions.cs) | `Span<T>` | `Take` / `Skip` |
+| [`StringExtensions.cs`](Source/Texnomic.Types.Extensions/StringExtensions.cs) | `string` | `RemoveHexPrefix`, hex parsing to bytes / `BigDecimal` / 32/64/256-bit ints |
+| [`StringReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/StringReadOnlySpanExtensions.cs) | `ReadOnlySpan<char>` | Zero-allocation hex parsing |
+| [`Utf8JsonReaderExtensions.cs`](Source/Texnomic.Types.Extensions/Utf8JsonReaderExtensions.cs) | `Utf8JsonReader` | Hex-token decoders, `GetStringOptimized` (`StringPool.Shared`) |
+| [`Json/HexBigIntegerJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexBigIntegerJsonConverter.cs) | `BigInteger` | `JsonConverter<BigInteger>` — `0x`-prefixed lowercase hex |
+| [`Json/HexByteArrayJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexByteArrayJsonConverter.cs) | `byte[]` | `JsonConverter<byte[]>` — `0x`-prefixed lowercase hex |
+
+## Dependencies
+
+| Package | Purpose |
+|---|---|
+| [`CommunityToolkit.HighPerformance`](https://www.nuget.org/packages/CommunityToolkit.HighPerformance) | `StringPool` for allocation-free repeated string reads. |
+| [`ExtendedNumerics.BigDecimal`](https://www.nuget.org/packages/ExtendedNumerics.BigDecimal) | Arbitrary-precision decimal arithmetic used by `ToBigDecimal` / `HexToBigDecimal`. |
+| [`Throw`](https://www.nuget.org/packages/Throw) | Fluent argument validation. |
+
+## Building from source
+
+```sh
+git clone https://github.com/Texnomic/Types.Extensions
+cd Types.Extensions
+dotnet build
+dotnet test
+dotnet pack -c Release
+```
+
+Run benchmarks:
+
+```sh
+dotnet run --project Benchmarks/Texnomic.Types.Extensions.Benchmarks -c Release -- --filter '*'
+```
+
+## License
+
+[MIT](LICENSE) © Texnomic.

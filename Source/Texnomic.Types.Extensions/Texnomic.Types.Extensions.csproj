@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <PackageId>Texnomic.Types.Extensions</PackageId>
+    <Title>Texnomic.Types.Extensions</Title>
+    <Description>High-performance extension methods for common .NET 10 types — BigInteger, byte arrays/spans, hexadecimal and Base64 string parsing, Brotli compression, Utf8JsonReader helpers, ClientWebSocket JSON helpers, sync-over-async utilities, and bundled System.Text.Json converters for BigInteger and byte[]. Includes Ethereum-style uint256/int256 word decoding and fixed-width hex formatting.</Description>
+    <Summary>Extension methods and JSON converters for BigInteger, byte arrays/spans, hex parsing, Brotli compression, and Utf8JsonReader.</Summary>
+
+    <RootNamespace>Texnomic.Types.Extensions</RootNamespace>
+    <AssemblyName>Texnomic.Types.Extensions</AssemblyName>
+
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Throw" />
+    <PackageReference Include="CommunityToolkit.HighPerformance" />
+    <PackageReference Include="ExtendedNumerics.BigDecimal" />
+    <PackageReference Include="Microsoft.IO.RecyclableMemoryStream" />
+  </ItemGroup>
+
+</Project>
