@@ -138,7 +138,7 @@ public static class ByteSpanExtensionsExtensions
         return Occurrences;
     }
 
-    private static int[] BuildBadCharacterTable(Span<byte> Pattern)
+    private static int[] BuildBadCharacterTable(ReadOnlySpan<byte> Pattern)
     {
         var Table = new int[AlphabetSize];
         for (var I = 0; I < AlphabetSize; I++)
@@ -148,7 +148,7 @@ public static class ByteSpanExtensionsExtensions
         return Table;
     }
 
-    private static int[] BuildGoodSuffixTable(Span<byte> Pattern)
+    private static int[] BuildGoodSuffixTable(ReadOnlySpan<byte> Pattern)
     {
         var Length = Pattern.Length;
         var Table = new int[Length];
