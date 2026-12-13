@@ -3,11 +3,11 @@
 [![NuGet](https://img.shields.io/nuget/v/Texnomic.Types.Extensions.svg)](https://www.nuget.org/packages/Texnomic.Types.Extensions/)
 [![Downloads](https://img.shields.io/nuget/dt/Texnomic.Types.Extensions.svg)](https://www.nuget.org/packages/Texnomic.Types.Extensions/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![.NET 10](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
+[![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4.svg)](https://dotnet.microsoft.com/)
 
-A focused collection of high-performance extension methods for common .NET 10 types, with first-class support for **Ethereum-style 256-bit word encoding**, **hexadecimal parsing**, **Brotli compression**, and **JSON converters** for `BigInteger` and `byte[]`.
+A focused collection of high-performance extension methods for common .NET 11 types, with first-class support for **Ethereum-style 256-bit word encoding**, **hexadecimal parsing**, **Brotli compression**, and **JSON converters** for `BigInteger` and `byte[]`.
 
-Targets `net10.0` and uses C# 14 *extension blocks* for ergonomic call sites such as `Bytes.ToUInt256()` and `"0xabc".HexToInt64()`.
+Targets `net11.0` and uses C# 14 *extension blocks* for ergonomic call sites such as `Bytes.ToUInt256()` and `"0xabc".HexToInt64()`.
 
 ## Installation
 

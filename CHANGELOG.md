@@ -6,6 +6,11 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- Targets `net11.0`; `global.json` pins SDK 11.0.100.
+- `Microsoft.SourceLink.GitHub` moves to 11.0.101: 10.0.300 brought in a `Microsoft.Build.Tasks.Git` with a known moderate advisory (GHSA-23fw-v26w-5fgq), which fails the build with warnings as errors.
+- The Boyer-Moore table builders take `ReadOnlySpan<byte>` patterns (CA1517 under the .NET 11 analyzers). The public methods are unchanged.
+
 ## [1.0.0] - 2026-05-20
 
 ### Added
