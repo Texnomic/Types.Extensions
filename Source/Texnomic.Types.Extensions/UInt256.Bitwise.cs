@@ -30,7 +30,7 @@ public readonly partial struct UInt256
     /// <summary>
     /// Shifts left. Like every fixed-width .NET integer, only the low eight bits of
     /// <paramref name="ShiftAmount"/> count, so a shift by 256 is a shift by 0. Use
-    /// <see cref="ShiftLeft(int, UInt256)"/> for the EVM rule.
+    /// <see cref="ShiftLeft"/> for the EVM rule.
     /// </summary>
     /// <param name="Value">The value to shift.</param>
     /// <param name="ShiftAmount">The number of bits, taken modulo 256.</param>
@@ -38,7 +38,7 @@ public readonly partial struct UInt256
 
     /// <summary>
     /// Shifts right, filling with zeros. Only the low eight bits of
-    /// <paramref name="ShiftAmount"/> count. Use <see cref="ShiftRight(int, UInt256)"/> for the
+    /// <paramref name="ShiftAmount"/> count. Use <see cref="ShiftRight"/> for the
     /// EVM rule.
     /// </summary>
     /// <param name="Value">The value to shift.</param>
@@ -105,45 +105,27 @@ public readonly partial struct UInt256
 
     // ───────────────────────────── EVM shifts ─────────────────────────────
     //
-    // The shift count comes first, as it does on the EVM stack (SHL, SHR and SAR pop the shift,
-    // then the value) and as SignExtend takes its byte index first.
+    // One signature each: two words in EVM stack order, the shift count first (SHL, SHR and SAR
+    // pop the shift, then the value), as SignExtend takes its byte index first. There is no
+    // overload with an int count: with one, a call with its arguments swapped could still
+    // compile against the other. Code that has an int count uses the <<, >> and >>> operators.
 
-    /// <summary>EVM <c>SHL</c>: shifts left. A shift of 256 or more gives zero.</summary>
-    /// <param name="Shift">The number of bits.</param>
-    /// <param name="Value">The value to shift.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
-    public static UInt256 ShiftLeft(int Shift, UInt256 Value)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
-
-        return Shift >= BitCount
-            ? Zero
-            : ShiftLeftCore(Value, Shift);
-    }
-
-    /// <summary>EVM <c>SHL</c> with a 256-bit shift, as the opcode takes it from the stack.</summary>
-    /// <param name="Shift">The number of bits.</param>
+    /// <summary>
+    /// EVM <c>SHL</c>: shifts <paramref name="Value"/> left by <paramref name="Shift"/> bits.
+    /// A shift of 256 or more gives zero.
+    /// </summary>
+    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
     /// <param name="Value">The value to shift.</param>
     public static UInt256 ShiftLeft(UInt256 Shift, UInt256 Value)
         => Shift.FitsUInt64 && Shift.Limb0 < BitCount
             ? ShiftLeftCore(Value, (int)Shift.Limb0)
             : Zero;
 
-    /// <summary>EVM <c>SHR</c>: shifts right, filling with zeros. A shift of 256 or more gives zero.</summary>
-    /// <param name="Shift">The number of bits.</param>
-    /// <param name="Value">The value to shift.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
-    public static UInt256 ShiftRight(int Shift, UInt256 Value)
-    {
-        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
-
-        return Shift >= BitCount
-            ? Zero
-            : ShiftRightCore(Value, Shift);
-    }
-
-    /// <summary>EVM <c>SHR</c> with a 256-bit shift, as the opcode takes it from the stack.</summary>
-    /// <param name="Shift">The number of bits.</param>
+    /// <summary>
+    /// EVM <c>SHR</c>: shifts <paramref name="Value"/> right by <paramref name="Shift"/> bits,
+    /// filling with zeros. A shift of 256 or more gives zero.
+    /// </summary>
+    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
     /// <param name="Value">The value to shift.</param>
     public static UInt256 ShiftRight(UInt256 Shift, UInt256 Value)
         => Shift.FitsUInt64 && Shift.Limb0 < BitCount
@@ -151,37 +133,27 @@ public readonly partial struct UInt256
             : Zero;
 
     /// <summary>
-    /// EVM <c>SAR</c>: shifts right, filling with copies of the sign bit (bit 255). A shift of
-    /// 256 or more gives zero for a non-negative value and all ones for a negative one.
+    /// EVM <c>SAR</c>: shifts <paramref name="Value"/> right by <paramref name="Shift"/> bits,
+    /// filling with copies of the sign bit (bit 255). A shift of 256 or more gives zero for a
+    /// non-negative value and all ones for a negative one.
     /// </summary>
-    /// <param name="Shift">The number of bits.</param>
+    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
     /// <param name="Value">The value to shift, read as two's complement.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
-    public static UInt256 ShiftRightArithmetic(int Shift, UInt256 Value)
+    public static UInt256 ShiftRightArithmetic(UInt256 Shift, UInt256 Value)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
-
         if (Value.IsSignBitSet is false)
             return ShiftRight(Shift, Value);
 
-        if (Shift >= BitCount)
+        if (Shift.FitsUInt64 is false || Shift.Limb0 >= BitCount)
             return MaxValue;
 
-        if (Shift is 0)
+        var Bits = (int)Shift.Limb0;
+
+        if (Bits is 0)
             return Value;
 
-        return ShiftRightCore(Value, Shift) | ShiftLeftCore(MaxValue, BitCount - Shift);
+        return ShiftRightCore(Value, Bits) | ShiftLeftCore(MaxValue, BitCount - Bits);
     }
-
-    /// <summary>EVM <c>SAR</c> with a 256-bit shift, as the opcode takes it from the stack.</summary>
-    /// <param name="Shift">The number of bits.</param>
-    /// <param name="Value">The value to shift, read as two's complement.</param>
-    public static UInt256 ShiftRightArithmetic(UInt256 Shift, UInt256 Value)
-        => Shift.FitsUInt64 && Shift.Limb0 < BitCount
-            ? ShiftRightArithmetic((int)Shift.Limb0, Value)
-            : Value.IsSignBitSet
-                ? MaxValue
-                : Zero;
 
     /// <summary>Shifts left by 0 to 255 bits.</summary>
     private static UInt256 ShiftLeftCore(UInt256 Value, int Shift)

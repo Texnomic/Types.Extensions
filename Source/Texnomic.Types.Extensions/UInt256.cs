@@ -23,8 +23,8 @@ namespace Texnomic.Types.Extensions;
 /// <para>
 /// Where the Ethereum Virtual Machine differs, the behaviour lives in a named method:
 /// <see cref="Divide"/> and <see cref="Mod"/> return zero on a zero divisor,
-/// <see cref="ShiftLeft(int, UInt256)"/>, <see cref="ShiftRight(int, UInt256)"/> and
-/// <see cref="ShiftRightArithmetic(int, UInt256)"/> saturate at a count of 256, and the signed
+/// <see cref="ShiftLeft"/>, <see cref="ShiftRight"/> and
+/// <see cref="ShiftRightArithmetic"/> saturate at a count of 256, and the signed
 /// and modular opcodes (<see cref="SignedDivide"/>, <see cref="SignedMod"/>,
 /// <see cref="AddMod"/>, <see cref="MulMod"/>, <see cref="SignExtend(int, UInt256)"/>,
 /// <see cref="SignedLessThan"/>, <see cref="SignedGreaterThan"/>) have no operator at all.

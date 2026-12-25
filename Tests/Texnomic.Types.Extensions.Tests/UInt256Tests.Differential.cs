@@ -133,7 +133,22 @@ public sealed partial class UInt256Tests
         {
             var (Value, Number) = NextOperand(Random);
 
-            var Shift = Random.Next(0, 300);
+            // Most counts are small; one in eight is a whole random word, almost always 256 or more.
+            var (Shift, Count) = Random.Next(8) is 0
+                ? NextOperand(Random)
+                : NextCount(Random);
+
+            var Saturated = Count >= 256;
+
+            var Bits = Saturated ? 0 : (int)Count;
+
+            var ExpectedLeft = Saturated ? BigInteger.Zero : Wrap(Number << Bits);
+
+            var ExpectedRight = Saturated ? BigInteger.Zero : Number >> Bits;
+
+            var ExpectedArithmetic = Saturated
+                ? (Signed(Number).Sign < 0 ? Modulus - 1 : BigInteger.Zero)
+                : Wrap(Signed(Number) >> Bits);
 
             // Act
             var Left = UInt256.ShiftLeft(Shift, Value);
@@ -143,13 +158,13 @@ public sealed partial class UInt256Tests
             var Arithmetic = UInt256.ShiftRightArithmetic(Shift, Value);
 
             // Assert
-            if (Left.ToBigInteger() != Wrap(Number << Shift))
+            if (Left.ToBigInteger() != ExpectedLeft)
                 Assert.Fail($"ShiftLeft({Shift}, {Value}) gave {Left}.");
 
-            if (Right.ToBigInteger() != Number >> Shift)
+            if (Right.ToBigInteger() != ExpectedRight)
                 Assert.Fail($"ShiftRight({Shift}, {Value}) gave {Right}.");
 
-            if (Arithmetic.ToBigInteger() != Wrap(Signed(Number) >> Shift))
+            if (Arithmetic.ToBigInteger() != ExpectedArithmetic)
                 Assert.Fail($"ShiftRightArithmetic({Shift}, {Value}) gave {Arithmetic}.");
         }
     }
@@ -293,6 +308,13 @@ public sealed partial class UInt256Tests
             WriteRightAligned(Wrap((BigInteger.One << Random.Next(0, 256)) + Random.Next(-1, 2)), Bytes);
 
         return (new UInt256(Bytes), new BigInteger(Bytes, isUnsigned: true, isBigEndian: true));
+    }
+
+    private static (UInt256 Word, BigInteger Number) NextCount(Random Random)
+    {
+        var Count = Random.Next(0, 300);
+
+        return (new UInt256((ulong)Count), Count);
     }
 
     private static void WriteRightAligned(BigInteger Value, byte[] Bytes)
