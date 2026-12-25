@@ -13,6 +13,7 @@ public readonly partial struct UInt256
             var (Whole, Rest) = Math.DivRem(Dividend.Limb0, Divisor.Limb0);
 
             Quotient = new UInt256(Whole);
+
             Remainder = new UInt256(Rest);
 
             return;
@@ -21,6 +22,7 @@ public readonly partial struct UInt256
         if (Dividend < Divisor)
         {
             Quotient = Zero;
+
             Remainder = Dividend;
 
             return;
@@ -31,14 +33,18 @@ public readonly partial struct UInt256
             var (Whole, Rest) = UInt128.DivRem(Dividend.Lower, Divisor.Lower);
 
             Quotient = new UInt256(Whole);
+
             Remainder = new UInt256(Rest);
 
             return;
         }
 
         Span<uint> NumeratorWords = stackalloc uint[WordCount];
+
         Span<uint> DenominatorWords = stackalloc uint[WordCount];
+
         Span<uint> QuotientWords = stackalloc uint[WordCount];
+
         Span<uint> RemainderWords = stackalloc uint[WordCount];
 
         Dividend.CopyWordsTo(NumeratorWords);
@@ -48,6 +54,7 @@ public readonly partial struct UInt256
         DivideWords(NumeratorWords, DenominatorWords, QuotientWords, RemainderWords);
 
         Quotient = FromWords(QuotientWords);
+
         Remainder = FromWords(RemainderWords);
     }
 
@@ -67,6 +74,7 @@ public readonly partial struct UInt256
         Remainder.Clear();
 
         var NumeratorLength = SignificantLength(Numerator);
+
         var DenominatorLength = SignificantLength(Denominator);
 
         if (NumeratorLength < DenominatorLength)
@@ -78,7 +86,8 @@ public readonly partial struct UInt256
 
         if (DenominatorLength is 1)
         {
-            ulong Divisor = Denominator[0];
+            var Divisor = (ulong)Denominator[0];
+
             var Rest = 0UL;
 
             for (var Index = NumeratorLength - 1; Index >= 0; Index--)
@@ -99,6 +108,7 @@ public readonly partial struct UInt256
         var Shift = BitOperations.LeadingZeroCount(Denominator[DenominatorLength - 1]);
 
         Span<uint> Divisors = stackalloc uint[WordCount];
+
         Span<uint> Working = stackalloc uint[(WordCount * 2) + 1];
 
         for (var Index = DenominatorLength - 1; Index > 0; Index--)
@@ -113,8 +123,9 @@ public readonly partial struct UInt256
 
         Working[0] = Numerator[0] << Shift;
 
-        ulong Top = Divisors[DenominatorLength - 1];
-        ulong Second = Divisors[DenominatorLength - 2];
+        var Top = (ulong)Divisors[DenominatorLength - 1];
+
+        var Second = (ulong)Divisors[DenominatorLength - 2];
 
         for (var Position = NumeratorLength - DenominatorLength; Position >= 0; Position--)
         {

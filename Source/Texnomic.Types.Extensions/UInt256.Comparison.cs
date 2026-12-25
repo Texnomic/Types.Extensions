@@ -69,6 +69,6 @@ public readonly partial struct UInt256
         {
             null => 1,
             UInt256 Value => CompareTo(Value),
-            _ => throw new ArgumentException($"The object must be a {nameof(UInt256)}.", nameof(obj)),
+            _ => throw new ArgumentException($"The Object Must Be A {nameof(UInt256)}.", nameof(obj)),
         };
 }

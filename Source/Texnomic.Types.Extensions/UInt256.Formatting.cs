@@ -92,20 +92,23 @@ public readonly partial struct UInt256
 
     // ───────────────────────────── Parsing ─────────────────────────────
 
-    /// <summary>Parses a decimal integer.</summary>
+    /// <summary>
+    /// Parses a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>, so
+    /// the output of <see cref="ToString()"/> parses back.
+    /// </summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
     /// <exception cref="ArgumentNullException"><paramref name="s"/> is null.</exception>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
-    public static UInt256 Parse(string s, IFormatProvider provider) => Parse(s, NumberStyles.Integer, provider);
+    public static UInt256 Parse(string s, IFormatProvider provider) => Parse(s, DefaultStyle(s), provider);
 
-    /// <summary>Parses a decimal integer.</summary>
+    /// <summary>Parses a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
-    public static UInt256 Parse(ReadOnlySpan<char> s, IFormatProvider provider) => Parse(s, NumberStyles.Integer, provider);
+    public static UInt256 Parse(ReadOnlySpan<char> s, IFormatProvider provider) => Parse(s, DefaultStyle(s), provider);
 
     /// <summary>
     /// Parses an integer in the given style. With <see cref="NumberStyles.AllowHexSpecifier"/>
@@ -137,26 +140,26 @@ public readonly partial struct UInt256
     public static UInt256 Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider provider)
     {
         if (TryParseBigInteger(s, style, provider, out var Parsed) is false)
-            throw new FormatException($"The text is not a valid {nameof(UInt256)}.");
+            throw new FormatException($"The Text Is Not A Valid {nameof(UInt256)}.");
 
         return FromBigInteger(Parsed);
     }
 
-    /// <summary>Tries to parse a decimal integer.</summary>
+    /// <summary>Tries to parse a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse, or null.</param>
     /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is not a number or does not fit.</returns>
     public static bool TryParse(string s, IFormatProvider provider, out UInt256 result)
-        => TryParse(s, NumberStyles.Integer, provider, out result);
+        => TryParse(s, DefaultStyle(s), provider, out result);
 
-    /// <summary>Tries to parse a decimal integer.</summary>
+    /// <summary>Tries to parse a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is not a number or does not fit.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out UInt256 result)
-        => TryParse(s, NumberStyles.Integer, provider, out result);
+        => TryParse(s, DefaultStyle(s), provider, out result);
 
     /// <summary>Tries to parse an integer in the given style.</summary>
     /// <param name="s">The text to parse, or null.</param>
@@ -187,6 +190,15 @@ public readonly partial struct UInt256
 
         return true;
     }
+
+    /// <summary>
+    /// The style the overloads without a <see cref="NumberStyles"/> argument use: hexadecimal
+    /// for text that starts with <c>0x</c> after any leading white space, otherwise decimal.
+    /// </summary>
+    private static NumberStyles DefaultStyle(ReadOnlySpan<char> Text)
+        => Text.TrimStart().StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+            ? NumberStyles.HexNumber
+            : NumberStyles.Integer;
 
     private static bool TryParseBigInteger(ReadOnlySpan<char> Text, NumberStyles Style, IFormatProvider Provider, out BigInteger Parsed)
     {

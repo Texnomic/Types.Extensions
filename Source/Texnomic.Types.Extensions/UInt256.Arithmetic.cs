@@ -17,8 +17,11 @@ public readonly partial struct UInt256
         var Borrow = 0UL;
 
         var Result0 = SubtractLimb(Left.Limb0, Right.Limb0, ref Borrow);
+
         var Result1 = SubtractLimb(Left.Limb1, Right.Limb1, ref Borrow);
+
         var Result2 = SubtractLimb(Left.Limb2, Right.Limb2, ref Borrow);
+
         var Result3 = SubtractLimb(Left.Limb3, Right.Limb3, ref Borrow);
 
         return new UInt256(Result0, Result1, Result2, Result3);
@@ -33,19 +36,25 @@ public readonly partial struct UInt256
         var Carry = 0UL;
 
         var Result0 = MultiplyAdd(Left.Limb0, Right.Limb0, 0, ref Carry);
+
         var Result1 = MultiplyAdd(Left.Limb1, Right.Limb0, 0, ref Carry);
+
         var Result2 = MultiplyAdd(Left.Limb2, Right.Limb0, 0, ref Carry);
+
         var Result3 = (Left.Limb3 * Right.Limb0) + Carry;
 
         Carry = 0;
 
         Result1 = MultiplyAdd(Left.Limb0, Right.Limb1, Result1, ref Carry);
+
         Result2 = MultiplyAdd(Left.Limb1, Right.Limb1, Result2, ref Carry);
+
         Result3 += (Left.Limb2 * Right.Limb1) + Carry;
 
         Carry = 0;
 
         Result2 = MultiplyAdd(Left.Limb0, Right.Limb2, Result2, ref Carry);
+
         Result3 += (Left.Limb1 * Right.Limb2) + Carry;
 
         Result3 += Left.Limb0 * Right.Limb3;
@@ -97,22 +106,87 @@ public readonly partial struct UInt256
     /// <param name="Value">The operand.</param>
     public static UInt256 operator --(UInt256 Value) => Value - One;
 
+    // ───────────────────────────── Checked operators ─────────────────────────────
+
+    /// <summary>Adds two values in a <c>checked</c> context.</summary>
+    /// <param name="Left">The first addend.</param>
+    /// <param name="Right">The second addend.</param>
+    /// <exception cref="OverflowException">The sum is 2^256 or more.</exception>
+    public static UInt256 operator checked +(UInt256 Left, UInt256 Right)
+    {
+        var Sum = AddWithCarry(Left, Right, out var Carry);
+
+        if (Carry is not 0)
+            throw new OverflowException($"The Sum Does Not Fit In A {nameof(UInt256)}.");
+
+        return Sum;
+    }
+
+    /// <summary>Subtracts <paramref name="Right"/> from <paramref name="Left"/> in a <c>checked</c> context.</summary>
+    /// <param name="Left">The minuend.</param>
+    /// <param name="Right">The subtrahend.</param>
+    /// <exception cref="OverflowException"><paramref name="Right"/> is larger than <paramref name="Left"/>.</exception>
+    public static UInt256 operator checked -(UInt256 Left, UInt256 Right)
+    {
+        if (Left < Right)
+            throw new OverflowException($"The Difference Does Not Fit In A {nameof(UInt256)}.");
+
+        return Left - Right;
+    }
+
+    /// <summary>Multiplies two values in a <c>checked</c> context.</summary>
+    /// <param name="Left">The multiplicand.</param>
+    /// <param name="Right">The multiplier.</param>
+    /// <exception cref="OverflowException">The product is 2^256 or more.</exception>
+    public static UInt256 operator checked *(UInt256 Left, UInt256 Right)
+    {
+        Span<ulong> Product = stackalloc ulong[8];
+
+        MultiplyFull(Left, Right, Product);
+
+        if ((Product[4] | Product[5] | Product[6] | Product[7]) is not 0)
+            throw new OverflowException($"The Product Does Not Fit In A {nameof(UInt256)}.");
+
+        return new UInt256(Product[0], Product[1], Product[2], Product[3]);
+    }
+
+    /// <summary>Negates a value in a <c>checked</c> context. Only zero has a negation that fits.</summary>
+    /// <param name="Value">The operand.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is not zero.</exception>
+    public static UInt256 operator checked -(UInt256 Value)
+    {
+        if (Value.IsZero is false)
+            throw new OverflowException($"The Negation Does Not Fit In A {nameof(UInt256)}.");
+
+        return Value;
+    }
+
+    /// <summary>Adds one in a <c>checked</c> context.</summary>
+    /// <param name="Value">The operand.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is the largest value.</exception>
+    public static UInt256 operator checked ++(UInt256 Value) => checked(Value + One);
+
+    /// <summary>Subtracts one in a <c>checked</c> context.</summary>
+    /// <param name="Value">The operand.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is zero.</exception>
+    public static UInt256 operator checked --(UInt256 Value) => checked(Value - One);
+
     // ───────────────────────────── Named arithmetic ─────────────────────────────
 
     /// <summary>EVM <c>ADD</c>: adds two values, wrapping modulo 2^256.</summary>
     /// <param name="Left">The first addend.</param>
     /// <param name="Right">The second addend.</param>
-    public static UInt256 Add(UInt256 Left, UInt256 Right) => Left + Right;
+    public static UInt256 Add(UInt256 Left, UInt256 Right) => unchecked(Left + Right);
 
     /// <summary>EVM <c>SUB</c>: subtracts <paramref name="Right"/> from <paramref name="Left"/>, wrapping modulo 2^256.</summary>
     /// <param name="Left">The minuend.</param>
     /// <param name="Right">The subtrahend.</param>
-    public static UInt256 Subtract(UInt256 Left, UInt256 Right) => Left - Right;
+    public static UInt256 Subtract(UInt256 Left, UInt256 Right) => unchecked(Left - Right);
 
     /// <summary>EVM <c>MUL</c>: multiplies two values, keeping the low 256 bits of the product.</summary>
     /// <param name="Left">The multiplicand.</param>
     /// <param name="Right">The multiplier.</param>
-    public static UInt256 Multiply(UInt256 Left, UInt256 Right) => Left * Right;
+    public static UInt256 Multiply(UInt256 Left, UInt256 Right) => unchecked(Left * Right);
 
     /// <summary>
     /// EVM <c>DIV</c>: unsigned division rounding toward zero. A zero divisor gives zero instead
@@ -202,8 +276,11 @@ public readonly partial struct UInt256
             return Mod(Sum, Modulus);
 
         Span<uint> Numerator = stackalloc uint[WordCount + 1];
+
         Span<uint> Denominator = stackalloc uint[WordCount];
+
         Span<uint> Quotient = stackalloc uint[WordCount + 1];
+
         Span<uint> Remainder = stackalloc uint[WordCount];
 
         Sum.CopyWordsTo(Numerator);
@@ -237,8 +314,11 @@ public readonly partial struct UInt256
             return Mod(new UInt256(Product[0], Product[1], Product[2], Product[3]), Modulus);
 
         Span<uint> Numerator = stackalloc uint[WordCount * 2];
+
         Span<uint> Denominator = stackalloc uint[WordCount];
+
         Span<uint> Quotient = stackalloc uint[WordCount * 2];
+
         Span<uint> Remainder = stackalloc uint[WordCount];
 
         for (var Index = 0; Index < Product.Length; Index++)
@@ -256,7 +336,7 @@ public readonly partial struct UInt256
 
     /// <summary>Returns the two's complement negation, 2^256 - <paramref name="Value"/> modulo 2^256.</summary>
     /// <param name="Value">The operand.</param>
-    public static UInt256 Negate(UInt256 Value) => -Value;
+    public static UInt256 Negate(UInt256 Value) => unchecked(-Value);
 
     // ───────────────────────────── Limb primitives ─────────────────────────────
 
@@ -265,8 +345,11 @@ public readonly partial struct UInt256
         Carry = 0;
 
         var Result0 = AddLimb(Left.Limb0, Right.Limb0, ref Carry);
+
         var Result1 = AddLimb(Left.Limb1, Right.Limb1, ref Carry);
+
         var Result2 = AddLimb(Left.Limb2, Right.Limb2, ref Carry);
+
         var Result3 = AddLimb(Left.Limb3, Right.Limb3, ref Carry);
 
         return new UInt256(Result0, Result1, Result2, Result3);
@@ -276,6 +359,7 @@ public readonly partial struct UInt256
     private static ulong AddLimb(ulong Left, ulong Right, ref ulong Carry)
     {
         var Sum = Left + Right;
+
         var CarryOut = Sum < Left ? 1UL : 0UL;
 
         var Result = Sum + Carry;
@@ -289,6 +373,7 @@ public readonly partial struct UInt256
     private static ulong SubtractLimb(ulong Left, ulong Right, ref ulong Borrow)
     {
         var Difference = Left - Right;
+
         var BorrowOut = Left < Right ? 1UL : 0UL;
 
         var Result = Difference - Borrow;
