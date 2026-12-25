@@ -119,13 +119,13 @@ public class UInt256Benchmarks
     public BigInteger BigIntegerShiftLeft() => (LeftNumber << ShiftCount) & Mask;
 
     [Benchmark, BenchmarkCategory("ShiftLeft")]
-    public UInt256 UInt256ShiftLeft() => UInt256.ShiftLeft(Left, ShiftCount);
+    public UInt256 UInt256ShiftLeft() => UInt256.ShiftLeft(ShiftCount, Left);
 
     [Benchmark(Baseline = true), BenchmarkCategory("ShiftRight")]
     public BigInteger BigIntegerShiftRight() => LeftNumber >> ShiftCount;
 
     [Benchmark, BenchmarkCategory("ShiftRight")]
-    public UInt256 UInt256ShiftRight() => UInt256.ShiftRight(Left, ShiftCount);
+    public UInt256 UInt256ShiftRight() => UInt256.ShiftRight(ShiftCount, Left);
 
     [Benchmark(Baseline = true), BenchmarkCategory("FromBytes")]
     public BigInteger BigIntegerFromBytes() => new(LeftBytes, isUnsigned: true, isBigEndian: true);

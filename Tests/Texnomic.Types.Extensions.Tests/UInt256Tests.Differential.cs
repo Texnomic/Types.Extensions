@@ -136,21 +136,21 @@ public sealed partial class UInt256Tests
             var Shift = Random.Next(0, 300);
 
             // Act
-            var Left = UInt256.ShiftLeft(Value, Shift);
+            var Left = UInt256.ShiftLeft(Shift, Value);
 
-            var Right = UInt256.ShiftRight(Value, Shift);
+            var Right = UInt256.ShiftRight(Shift, Value);
 
-            var Arithmetic = UInt256.ShiftRightArithmetic(Value, Shift);
+            var Arithmetic = UInt256.ShiftRightArithmetic(Shift, Value);
 
             // Assert
             if (Left.ToBigInteger() != Wrap(Number << Shift))
-                Assert.Fail($"ShiftLeft({Value}, {Shift}) gave {Left}.");
+                Assert.Fail($"ShiftLeft({Shift}, {Value}) gave {Left}.");
 
             if (Right.ToBigInteger() != Number >> Shift)
-                Assert.Fail($"ShiftRight({Value}, {Shift}) gave {Right}.");
+                Assert.Fail($"ShiftRight({Shift}, {Value}) gave {Right}.");
 
             if (Arithmetic.ToBigInteger() != Wrap(Signed(Number) >> Shift))
-                Assert.Fail($"ShiftRightArithmetic({Value}, {Shift}) gave {Arithmetic}.");
+                Assert.Fail($"ShiftRightArithmetic({Shift}, {Value}) gave {Arithmetic}.");
         }
     }
 
