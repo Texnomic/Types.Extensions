@@ -54,10 +54,11 @@ string Hex   = Sum.ToString();                            // "0x..." with no lea
 
 `UInt256` is a `readonly struct` of four `ulong` limbs. It implements the `System.Numerics` generic math interfaces (`IBinaryInteger<UInt256>`, `IUnsignedNumber<UInt256>`, `IMinMaxValue<UInt256>`), so it works in generic numeric code, and none of its arithmetic allocates.
 
-Operators and named methods differ on purpose in three places:
+Operators and named methods differ on purpose in four places:
 
 | | Operator (the .NET rule) | Named method (the EVM rule) |
 |---|---|---|
+| Overflow | `+`, `-`, `*` wrap, and throw `OverflowException` inside `checked` | `Add`, `Subtract`, `Multiply` always wrap |
 | Division by zero | `/` and `%` throw `DivideByZeroException` | `Divide` and `Mod` return zero |
 | Shift by 256 or more | `<<` and `>>` use the count modulo 256 | `ShiftLeft`, `ShiftRight` return zero; `ShiftRightArithmetic` returns zero or all ones |
 | Signed and modular opcodes | none | `SignedDivide`, `SignedMod`, `AddMod`, `MulMod`, `Exp`, `SignExtend`, `SignedLessThan`, `SignedGreaterThan`, `GetByte` |
