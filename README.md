@@ -5,7 +5,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![.NET 11](https://img.shields.io/badge/.NET-11.0-512BD4.svg)](https://dotnet.microsoft.com/)
 
-A focused collection of high-performance extension methods for common .NET 11 types, with first-class support for **Ethereum-style 256-bit word encoding**, **hexadecimal parsing**, **Brotli compression**, and **JSON converters** for `BigInteger` and `byte[]`.
+A focused collection of high-performance extension methods for common .NET 11 types, with first-class support for **Ethereum-style 256-bit word encoding**, **hexadecimal parsing**, **Brotli compression**, and **JSON converters** for `BigInteger` and `byte[]`. It also ships **`UInt256`**, an allocation-free 256-bit integer with Ethereum Virtual Machine arithmetic.
 
 Targets `net11.0` and uses C# 14 *extension blocks* for ergonomic call sites such as `Bytes.ToUInt256()` and `"0xabc".HexToInt64()`.
 
@@ -36,6 +36,33 @@ BigInteger[] Words = Payload.ToUInt256Array();   // one BigInteger per 32-byte w
 BigInteger   First = Payload.TakeWord().ToUInt256();
 BigInteger   Next  = Payload.SkipWord().TakeWord().ToUInt256();
 ```
+
+### `UInt256`: the EVM word
+
+```csharp
+UInt256 Balance = UInt256.Parse("1000000000000000000", CultureInfo.InvariantCulture);  // 1 ether in wei
+UInt256 Word    = new UInt256(Payload.TakeWord());                                     // up to 32 big-endian bytes
+
+UInt256 Sum      = Balance + Word;                        // wraps modulo 2^256
+UInt256 Quotient = UInt256.Divide(Balance, UInt256.Zero); // 0, the EVM DIV rule
+UInt256 Product  = UInt256.MulMod(Balance, Word, Prime);  // full 512-bit product, then reduced
+UInt256 Signed   = UInt256.SignedDivide(Balance, Word);   // SDIV, two's complement
+
+byte[] Bytes = Sum.ToBytes();                             // exactly 32 big-endian bytes
+string Hex   = Sum.ToString();                            // "0x..." with no leading zeros
+```
+
+`UInt256` is a `readonly struct` of four `ulong` limbs. It implements the `System.Numerics` generic math interfaces (`IBinaryInteger<UInt256>`, `IUnsignedNumber<UInt256>`, `IMinMaxValue<UInt256>`), so it works in generic numeric code, and none of its arithmetic allocates.
+
+Operators and named methods differ on purpose in three places:
+
+| | Operator (the .NET rule) | Named method (the EVM rule) |
+|---|---|---|
+| Division by zero | `/` and `%` throw `DivideByZeroException` | `Divide` and `Mod` return zero |
+| Shift by 256 or more | `<<` and `>>` use the count modulo 256 | `ShiftLeft`, `ShiftRight` return zero; `ShiftRightArithmetic` returns zero or all ones |
+| Signed and modular opcodes | none | `SignedDivide`, `SignedMod`, `AddMod`, `MulMod`, `Exp`, `SignExtend`, `SignedLessThan`, `SignedGreaterThan`, `GetByte` |
+
+The `ToUInt256` / `HexToUInt256` extension methods elsewhere in this library still return `BigInteger`. See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) for the design record.
 
 ### Fixed-width hex (preserves leading zeros)
 
@@ -145,6 +172,7 @@ public static MyDto Read(ref Utf8JsonReader Reader)
 | [`LongExtensions.cs`](Source/Texnomic.Types.Extensions/LongExtensions.cs) | `long`, `ulong` | `ToBytes`, `TryWriteBytes`, `AsHex` |
 | [`ReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/ReadOnlySpanExtensions.cs) | `ReadOnlySpan<T>` | `Take` / `Skip` + bounds-safe `SafeTake` / `SafeSkip` |
 | [`SpanExtensions.cs`](Source/Texnomic.Types.Extensions/SpanExtensions.cs) | `Span<T>` | `Take` / `Skip` |
+| [`UInt256.cs`](Source/Texnomic.Types.Extensions/UInt256.cs) and `UInt256.*.cs` | `UInt256` (new type) | 256-bit EVM word: wrapping arithmetic, `Divide` / `Mod` / `SignedDivide` / `SignedMod`, `AddMod` / `MulMod` / `Exp`, `SignExtend`, shifts, bitwise, signed and unsigned comparison, 32-byte big-endian conversion, generic math |
 | [`StringExtensions.cs`](Source/Texnomic.Types.Extensions/StringExtensions.cs) | `string` | `RemoveHexPrefix`, hex parsing to bytes / `BigDecimal` / 32/64/256-bit ints |
 | [`StringReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/StringReadOnlySpanExtensions.cs) | `ReadOnlySpan<char>` | Zero-allocation hex parsing |
 | [`Utf8JsonReaderExtensions.cs`](Source/Texnomic.Types.Extensions/Utf8JsonReaderExtensions.cs) | `Utf8JsonReader` | Hex-token decoders, `GetStringOptimized` (`StringPool.Shared`) |
