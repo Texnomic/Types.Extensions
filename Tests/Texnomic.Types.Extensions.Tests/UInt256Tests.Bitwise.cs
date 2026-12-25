@@ -119,8 +119,7 @@ public sealed partial class UInt256Tests
     [InlineData(nameof(UInt256.ShiftRightArithmetic))]
     public void ShiftSingleSignature(string Name)
     {
-        // Arrange: a second overload with an int count would let a swapped call compile
-        // against the other one, so the public surface is pinned here.
+        // Arrange: the public surface is pinned so that a change to it is a deliberate one.
         var Methods = typeof(UInt256).GetMethods().Where(Method => Method.Name == Name).ToArray();
 
         // Act
@@ -130,6 +129,54 @@ public sealed partial class UInt256Tests
         Assert.Equal(["Shift", "Value"], Parameters.Select(Parameter => Parameter.Name));
 
         Assert.All(Parameters, Parameter => Assert.Equal(typeof(UInt256), Parameter.ParameterType));
+    }
+
+    [Fact(DisplayName = "Known Hazard: A Swapped Shift Call With A Literal Count Compiles And Gives A Wrong Word.")]
+    public void ShiftSwappedLiteralHazard()
+    {
+        // Arrange: this pins a known hazard, not a feature. Both parameters are UInt256 and
+        // integer values convert to UInt256 implicitly, so (Value, 8) compiles and is read as
+        // (Shift: Value, Value: 8). Removing the int-count overloads did not remove this.
+        var Value = new UInt256(1);
+
+        var MinusOne = UInt256.MaxValue;
+
+        byte Count = 8;
+
+        // Act
+        var LeftIntended = UInt256.ShiftLeft(8, Value);
+
+        var LeftSwapped = UInt256.ShiftLeft(Value, 8);
+
+        var LeftSwappedByte = UInt256.ShiftLeft(Value, Count);
+
+        var LeftSwappedUInt64 = UInt256.ShiftLeft(Value, 8UL);
+
+        var RightIntended = UInt256.ShiftRight(1, new UInt256(8));
+
+        var RightSwapped = UInt256.ShiftRight(new UInt256(8), 1);
+
+        var ArithmeticIntended = UInt256.ShiftRightArithmetic(1, MinusOne);
+
+        var ArithmeticSwapped = UInt256.ShiftRightArithmetic(MinusOne, 1);
+
+        // Assert: 1 << 8 is 256 but 8 << 1 is 16; 8 >> 1 is 4 but 1 >> 8 is 0; -1 >> 1 is -1
+        // arithmetically, but 1 shifted right by 2^256 - 1 bits is 0.
+        Assert.Equal(new UInt256(256), LeftIntended);
+
+        Assert.Equal(new UInt256(16), LeftSwapped);
+
+        Assert.Equal(new UInt256(16), LeftSwappedByte);
+
+        Assert.Equal(new UInt256(16), LeftSwappedUInt64);
+
+        Assert.Equal(new UInt256(4), RightIntended);
+
+        Assert.Equal(UInt256.Zero, RightSwapped);
+
+        Assert.Equal(MinusOne, ArithmeticIntended);
+
+        Assert.Equal(UInt256.Zero, ArithmeticSwapped);
     }
 
     [Fact(DisplayName = "A Literal Count Is Read As The Shift, Not The Value.")]

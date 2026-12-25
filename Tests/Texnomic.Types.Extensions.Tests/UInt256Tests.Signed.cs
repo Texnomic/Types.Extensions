@@ -143,8 +143,7 @@ public sealed partial class UInt256Tests
     [Fact(DisplayName = "SignExtend Has One Signature: Two Words, Index First.")]
     public void SignExtendSingleSignature()
     {
-        // Arrange: a second overload with an int index would let a swapped call compile against
-        // the other one, so the public surface is pinned here.
+        // Arrange: the public surface is pinned so that a change to it is a deliberate one.
         var Methods = typeof(UInt256).GetMethods().Where(Method => Method.Name is nameof(UInt256.SignExtend)).ToArray();
 
         // Act
@@ -154,6 +153,31 @@ public sealed partial class UInt256Tests
         Assert.Equal(["ByteIndex", "Value"], Parameters.Select(Parameter => Parameter.Name));
 
         Assert.All(Parameters, Parameter => Assert.Equal(typeof(UInt256), Parameter.ParameterType));
+    }
+
+    [Fact(DisplayName = "Known Hazard: A Swapped SignExtend Call With A Literal Index Compiles And Gives A Wrong Word.")]
+    public void SignExtendSwappedLiteralHazard()
+    {
+        // Arrange: this pins a known hazard, not a feature. Both parameters are UInt256 and
+        // integer values convert to UInt256 implicitly, so (Value, 0) compiles and is read as
+        // (ByteIndex: Value, Value: 0). Removing the int-index overload did not remove this.
+        var Value = new UInt256(0x80);
+
+        byte Index = 0;
+
+        // Act
+        var Intended = UInt256.SignExtend(0, Value);
+
+        var SwappedLiteral = UInt256.SignExtend(Value, 0);
+
+        var SwappedByte = UInt256.SignExtend(Value, Index);
+
+        // Assert: 0x80 extended from byte 0 is all ones above bit 7; 0 extended from byte 128 is 0.
+        Assert.Equal(Negative(0x80), Intended);
+
+        Assert.Equal(UInt256.Zero, SwappedLiteral);
+
+        Assert.Equal(UInt256.Zero, SwappedByte);
     }
 
     [Fact(DisplayName = "SignExtend Reads Its First Argument As The Index, Not The Value.")]
