@@ -15,6 +15,8 @@ public class UInt256Benchmarks
 {
     private const int ShiftCount = 100;
 
+    private static readonly UInt256 ShiftWord = new(ShiftCount);
+
     private static readonly BigInteger Mask = (BigInteger.One << 256) - 1;
 
     private static readonly BigInteger Modulus = BigInteger.One << 256;
@@ -119,13 +121,13 @@ public class UInt256Benchmarks
     public BigInteger BigIntegerShiftLeft() => (LeftNumber << ShiftCount) & Mask;
 
     [Benchmark, BenchmarkCategory("ShiftLeft")]
-    public UInt256 UInt256ShiftLeft() => UInt256.ShiftLeft(ShiftCount, Left);
+    public UInt256 UInt256ShiftLeft() => UInt256.ShiftLeft(ShiftWord, Left);
 
     [Benchmark(Baseline = true), BenchmarkCategory("ShiftRight")]
     public BigInteger BigIntegerShiftRight() => LeftNumber >> ShiftCount;
 
     [Benchmark, BenchmarkCategory("ShiftRight")]
-    public UInt256 UInt256ShiftRight() => UInt256.ShiftRight(ShiftCount, Left);
+    public UInt256 UInt256ShiftRight() => UInt256.ShiftRight(ShiftWord, Left);
 
     [Benchmark(Baseline = true), BenchmarkCategory("FromBytes")]
     public BigInteger BigIntegerFromBytes() => new(LeftBytes, isUnsigned: true, isBigEndian: true);

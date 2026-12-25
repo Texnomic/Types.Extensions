@@ -144,6 +144,32 @@ public sealed partial class UInt256Tests
         Assert.Equal(Word(Expected), Extended);
     }
 
+    [Fact(DisplayName = "A Swapped SignExtend Call With A Literal Index Compiles And Binds To The All-Word Overload.")]
+    public void SignExtendSwappedLiteralBinds()
+    {
+        // Arrange: this pins a hazard, not a feature. SignExtend has an int-index and a
+        // word-index overload. With the arguments swapped, (Value, 0) cannot bind to
+        // (int ByteIndex, UInt256 Value), but the literal converts to UInt256, so the call
+        // binds to (UInt256 ByteIndex, UInt256 Value) and extends 0 from byte 0x80.
+        var Value = new UInt256(0x80);
+
+        byte Index = 0;
+
+        // Act
+        var Intended = UInt256.SignExtend(0, Value);
+
+        var SwappedLiteral = UInt256.SignExtend(Value, 0);
+
+        var SwappedByte = UInt256.SignExtend(Value, Index);
+
+        // Assert: byte 0 of 0x80 has its sign bit set, so the intended call fills with ones.
+        Assert.Equal(Negative(0x80), Intended);
+
+        Assert.Equal(UInt256.Zero, SwappedLiteral);
+
+        Assert.Equal(UInt256.Zero, SwappedByte);
+    }
+
     [Fact(DisplayName = "SignExtend Leaves The Value Unchanged For An Index Beyond 64 Bits.")]
     public void SignExtendHugeIndex()
     {
