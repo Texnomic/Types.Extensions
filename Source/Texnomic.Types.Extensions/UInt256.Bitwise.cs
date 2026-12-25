@@ -81,14 +81,17 @@ public readonly partial struct UInt256
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="Index"/> is negative.</exception>
     public byte GetByte(int Index)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(Index);
+        unchecked
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(Index);
 
-        if (Index >= Size)
-            return 0;
+            if (Index >= Size)
+                return 0;
 
-        var Position = Size - 1 - Index;
+            var Position = Size - 1 - Index;
 
-        return (byte)(GetLimb(Position >> 3) >> ((Position & 7) * 8));
+            return (byte)(GetLimb(Position >> 3) >> ((Position & 7) * 8));
+        }
     }
 
     /// <summary>

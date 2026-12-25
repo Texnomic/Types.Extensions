@@ -446,9 +446,14 @@ public sealed partial class UInt256Tests
         Assert.Equal(Word(Modulus - 2), High);
     }
 
-    [Fact(DisplayName = "Named EVM Methods Wrap Even Inside A Checked Block.")]
-    public void NamedMethodsIgnoreChecked()
+    [Fact(DisplayName = "Named EVM Methods Return Wrapped Results When Called From A Checked Block.")]
+    public void NamedMethodsCalledFromChecked()
     {
+        // A caller's checked block does not reach inside a method, so this pins only that the
+        // named methods do not opt into overflow checking themselves. That they also wrap when
+        // the library is compiled with overflow checking on is verified by building it that
+        // way; see docs/decisions/0001-uint256.md.
+
         // Act
         checked
         {

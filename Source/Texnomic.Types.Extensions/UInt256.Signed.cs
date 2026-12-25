@@ -10,16 +10,19 @@ public readonly partial struct UInt256
     /// <param name="Right">The divisor, read as two's complement.</param>
     public static UInt256 SignedDivide(UInt256 Left, UInt256 Right)
     {
-        if (Right.IsZero)
-            return Zero;
+        unchecked
+        {
+            if (Right.IsZero)
+                return Zero;
 
-        // The magnitude of -2^255 is 2^255, which the unsigned division handles as it stands;
-        // dividing it by 1 and leaving the sign alone yields -2^255 again.
-        DivideRemainder(Magnitude(Left), Magnitude(Right), out var Quotient, out _);
+            // The magnitude of -2^255 is 2^255, which the unsigned division handles as it stands;
+            // dividing it by 1 and leaving the sign alone yields -2^255 again.
+            DivideRemainder(Magnitude(Left), Magnitude(Right), out var Quotient, out _);
 
-        return Left.IsSignBitSet == Right.IsSignBitSet
-            ? Quotient
-            : -Quotient;
+            return Left.IsSignBitSet == Right.IsSignBitSet
+                ? Quotient
+                : -Quotient;
+        }
     }
 
     /// <summary>
@@ -30,14 +33,17 @@ public readonly partial struct UInt256
     /// <param name="Right">The divisor, read as two's complement.</param>
     public static UInt256 SignedMod(UInt256 Left, UInt256 Right)
     {
-        if (Right.IsZero)
-            return Zero;
+        unchecked
+        {
+            if (Right.IsZero)
+                return Zero;
 
-        DivideRemainder(Magnitude(Left), Magnitude(Right), out _, out var Remainder);
+            DivideRemainder(Magnitude(Left), Magnitude(Right), out _, out var Remainder);
 
-        return Left.IsSignBitSet
-            ? -Remainder
-            : Remainder;
+            return Left.IsSignBitSet
+                ? -Remainder
+                : Remainder;
+        }
     }
 
     /// <summary>
@@ -50,19 +56,22 @@ public readonly partial struct UInt256
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="ByteIndex"/> is negative.</exception>
     public static UInt256 SignExtend(int ByteIndex, UInt256 Value)
     {
-        ArgumentOutOfRangeException.ThrowIfNegative(ByteIndex);
+        unchecked
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(ByteIndex);
 
-        if (ByteIndex >= Size - 1)
-            return Value;
+            if (ByteIndex >= Size - 1)
+                return Value;
 
-        var SignBit = (ByteIndex * 8) + 7;
+            var SignBit = (ByteIndex * 8) + 7;
 
-        // Ones at and below the sign bit; SignBit is at most 247, so the shift stays in range.
-        var Mask = ShiftLeftCore(One, SignBit + 1) - One;
+            // Ones at and below the sign bit; SignBit is at most 247, so the shift stays in range.
+            var Mask = ShiftLeftCore(One, SignBit + 1) - One;
 
-        return Value.TestBit(SignBit)
-            ? Value | ~Mask
-            : Value & Mask;
+            return Value.TestBit(SignBit)
+                ? Value | ~Mask
+                : Value & Mask;
+        }
     }
 
     /// <summary>EVM <c>SIGNEXTEND</c> with a 256-bit index, as the opcode takes it from the stack.</summary>
@@ -88,6 +97,6 @@ public readonly partial struct UInt256
 
     private static UInt256 Magnitude(UInt256 Value)
         => Value.IsSignBitSet
-            ? -Value
+            ? unchecked(-Value)
             : Value;
 }

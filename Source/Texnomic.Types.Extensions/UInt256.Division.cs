@@ -69,124 +69,127 @@ public readonly partial struct UInt256
     /// <param name="Remainder">At least as long as <paramref name="Denominator"/>.</param>
     private static void DivideWords(ReadOnlySpan<uint> Numerator, ReadOnlySpan<uint> Denominator, Span<uint> Quotient, Span<uint> Remainder)
     {
-        Quotient.Clear();
-
-        Remainder.Clear();
-
-        var NumeratorLength = SignificantLength(Numerator);
-
-        var DenominatorLength = SignificantLength(Denominator);
-
-        if (NumeratorLength < DenominatorLength)
+        unchecked
         {
-            Numerator[..NumeratorLength].CopyTo(Remainder);
+            Quotient.Clear();
 
-            return;
-        }
+            Remainder.Clear();
 
-        if (DenominatorLength is 1)
-        {
-            var Divisor = (ulong)Denominator[0];
+            var NumeratorLength = SignificantLength(Numerator);
 
-            var Rest = 0UL;
+            var DenominatorLength = SignificantLength(Denominator);
 
-            for (var Index = NumeratorLength - 1; Index >= 0; Index--)
+            if (NumeratorLength < DenominatorLength)
             {
-                var Current = (Rest << 32) | Numerator[Index];
+                Numerator[..NumeratorLength].CopyTo(Remainder);
 
-                Quotient[Index] = (uint)(Current / Divisor);
-                Rest = Current % Divisor;
+                return;
             }
 
-            Remainder[0] = (uint)Rest;
-
-            return;
-        }
-
-        // Normalise: shift both operands left until the divisor's top bit is set, so each
-        // quotient estimate is at most two too large.
-        var Shift = BitOperations.LeadingZeroCount(Denominator[DenominatorLength - 1]);
-
-        Span<uint> Divisors = stackalloc uint[WordCount];
-
-        Span<uint> Working = stackalloc uint[(WordCount * 2) + 1];
-
-        for (var Index = DenominatorLength - 1; Index > 0; Index--)
-            Divisors[Index] = ShiftPairLeft(Denominator[Index], Denominator[Index - 1], Shift);
-
-        Divisors[0] = Denominator[0] << Shift;
-
-        Working[NumeratorLength] = ShiftPairLeft(0, Numerator[NumeratorLength - 1], Shift);
-
-        for (var Index = NumeratorLength - 1; Index > 0; Index--)
-            Working[Index] = ShiftPairLeft(Numerator[Index], Numerator[Index - 1], Shift);
-
-        Working[0] = Numerator[0] << Shift;
-
-        var Top = (ulong)Divisors[DenominatorLength - 1];
-
-        var Second = (ulong)Divisors[DenominatorLength - 2];
-
-        for (var Position = NumeratorLength - DenominatorLength; Position >= 0; Position--)
-        {
-            // Estimate one quotient word from the top two words of the running remainder.
-            var Leading = ((ulong)Working[Position + DenominatorLength] << 32) | Working[Position + DenominatorLength - 1];
-
-            var Estimate = Leading / Top;
-            var Rest = Leading % Top;
-
-            while (Estimate > uint.MaxValue || Estimate * Second > ((Rest << 32) | Working[Position + DenominatorLength - 2]))
+            if (DenominatorLength is 1)
             {
-                Estimate--;
-                Rest += Top;
+                var Divisor = (ulong)Denominator[0];
 
-                if (Rest > uint.MaxValue)
-                    break;
+                var Rest = 0UL;
+
+                for (var Index = NumeratorLength - 1; Index >= 0; Index--)
+                {
+                    var Current = (Rest << 32) | Numerator[Index];
+
+                    Quotient[Index] = (uint)(Current / Divisor);
+                    Rest = Current % Divisor;
+                }
+
+                Remainder[0] = (uint)Rest;
+
+                return;
             }
 
-            // Multiply and subtract: Working[Position..] -= Estimate * Divisors.
-            var Borrow = 0L;
-            long Difference;
+            // Normalise: shift both operands left until the divisor's top bit is set, so each
+            // quotient estimate is at most two too large.
+            var Shift = BitOperations.LeadingZeroCount(Denominator[DenominatorLength - 1]);
 
-            for (var Index = 0; Index < DenominatorLength; Index++)
+            Span<uint> Divisors = stackalloc uint[WordCount];
+
+            Span<uint> Working = stackalloc uint[(WordCount * 2) + 1];
+
+            for (var Index = DenominatorLength - 1; Index > 0; Index--)
+                Divisors[Index] = ShiftPairLeft(Denominator[Index], Denominator[Index - 1], Shift);
+
+            Divisors[0] = Denominator[0] << Shift;
+
+            Working[NumeratorLength] = ShiftPairLeft(0, Numerator[NumeratorLength - 1], Shift);
+
+            for (var Index = NumeratorLength - 1; Index > 0; Index--)
+                Working[Index] = ShiftPairLeft(Numerator[Index], Numerator[Index - 1], Shift);
+
+            Working[0] = Numerator[0] << Shift;
+
+            var Top = (ulong)Divisors[DenominatorLength - 1];
+
+            var Second = (ulong)Divisors[DenominatorLength - 2];
+
+            for (var Position = NumeratorLength - DenominatorLength; Position >= 0; Position--)
             {
-                var Product = Estimate * Divisors[Index];
+                // Estimate one quotient word from the top two words of the running remainder.
+                var Leading = ((ulong)Working[Position + DenominatorLength] << 32) | Working[Position + DenominatorLength - 1];
 
-                Difference = Working[Index + Position] - Borrow - (long)(Product & uint.MaxValue);
+                var Estimate = Leading / Top;
+                var Rest = Leading % Top;
 
-                Working[Index + Position] = (uint)Difference;
+                while (Estimate > uint.MaxValue || Estimate * Second > ((Rest << 32) | Working[Position + DenominatorLength - 2]))
+                {
+                    Estimate--;
+                    Rest += Top;
 
-                Borrow = (long)(Product >> 32) - (Difference >> 32);
-            }
+                    if (Rest > uint.MaxValue)
+                        break;
+                }
 
-            Difference = Working[Position + DenominatorLength] - Borrow;
-
-            Working[Position + DenominatorLength] = (uint)Difference;
-
-            // The estimate was one too large: add the divisor back.
-            if (Difference < 0)
-            {
-                Estimate--;
-
-                var Carry = 0UL;
+                // Multiply and subtract: Working[Position..] -= Estimate * Divisors.
+                var Borrow = 0L;
+                long Difference;
 
                 for (var Index = 0; Index < DenominatorLength; Index++)
                 {
-                    var Sum = (ulong)Working[Index + Position] + Divisors[Index] + Carry;
+                    var Product = Estimate * Divisors[Index];
 
-                    Working[Index + Position] = (uint)Sum;
+                    Difference = Working[Index + Position] - Borrow - (long)(Product & uint.MaxValue);
 
-                    Carry = Sum >> 32;
+                    Working[Index + Position] = (uint)Difference;
+
+                    Borrow = (long)(Product >> 32) - (Difference >> 32);
                 }
 
-                Working[Position + DenominatorLength] += (uint)Carry;
+                Difference = Working[Position + DenominatorLength] - Borrow;
+
+                Working[Position + DenominatorLength] = (uint)Difference;
+
+                // The estimate was one too large: add the divisor back.
+                if (Difference < 0)
+                {
+                    Estimate--;
+
+                    var Carry = 0UL;
+
+                    for (var Index = 0; Index < DenominatorLength; Index++)
+                    {
+                        var Sum = (ulong)Working[Index + Position] + Divisors[Index] + Carry;
+
+                        Working[Index + Position] = (uint)Sum;
+
+                        Carry = Sum >> 32;
+                    }
+
+                    Working[Position + DenominatorLength] += (uint)Carry;
+                }
+
+                Quotient[Position] = (uint)Estimate;
             }
 
-            Quotient[Position] = (uint)Estimate;
+            for (var Index = 0; Index < DenominatorLength; Index++)
+                Remainder[Index] = (uint)((((ulong)Working[Index + 1] << 32) | Working[Index]) >> Shift);
         }
-
-        for (var Index = 0; Index < DenominatorLength; Index++)
-            Remainder[Index] = (uint)((((ulong)Working[Index + 1] << 32) | Working[Index]) >> Shift);
     }
 
     /// <summary>
@@ -195,7 +198,7 @@ public readonly partial struct UInt256
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static uint ShiftPairLeft(uint High, uint Low, int Shift)
-        => (uint)(((((ulong)High << 32) | Low) << Shift) >> 32);
+        => unchecked((uint)(((((ulong)High << 32) | Low) << Shift) >> 32));
 
     private static int SignificantLength(ReadOnlySpan<uint> Words)
     {

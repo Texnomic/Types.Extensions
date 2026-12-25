@@ -125,6 +125,35 @@ public sealed partial class UInt256Tests
         Assert.Equal(Negative(1), UInt256.ShiftRightArithmetic(4, MinusSixteen));
     }
 
+    [Fact(DisplayName = "A Swapped Call With A Literal Count Compiles And Binds To The All-Word Overload.")]
+    public void ShiftSwappedLiteralBinds()
+    {
+        // Arrange: this pins a hazard, not a feature. With the arguments swapped, (Value, 8)
+        // cannot bind to (int Shift, UInt256 Value), but the literal converts to UInt256, so
+        // the call binds to (UInt256 Shift, UInt256 Value) and shifts 8 by Value.
+        var Value = new UInt256(1);
+
+        byte Count = 8;
+
+        // Act
+        var Intended = UInt256.ShiftLeft(8, Value);
+
+        var SwappedLiteral = UInt256.ShiftLeft(Value, 8);
+
+        var SwappedByte = UInt256.ShiftLeft(Value, Count);
+
+        var SwappedUInt64 = UInt256.ShiftLeft(Value, 8UL);
+
+        // Assert: 1 shifted left by 8 is 256; 8 shifted left by 1 is 16.
+        Assert.Equal(new UInt256(256), Intended);
+
+        Assert.Equal(new UInt256(16), SwappedLiteral);
+
+        Assert.Equal(new UInt256(16), SwappedByte);
+
+        Assert.Equal(new UInt256(16), SwappedUInt64);
+    }
+
     [Fact(DisplayName = "Shifts By 256 Or More Saturate As The EVM Requires.")]
     public void ShiftSaturation()
     {

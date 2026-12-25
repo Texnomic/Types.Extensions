@@ -32,34 +32,37 @@ public readonly partial struct UInt256
     /// <param name="Right">The multiplier.</param>
     public static UInt256 operator *(UInt256 Left, UInt256 Right)
     {
-        // Schoolbook rows, cut off at the fourth limb: anything at or above 2^256 is dropped.
-        var Carry = 0UL;
+        unchecked
+        {
+            // Schoolbook rows, cut off at the fourth limb: anything at or above 2^256 is dropped.
+            var Carry = 0UL;
 
-        var Result0 = MultiplyAdd(Left.Limb0, Right.Limb0, 0, ref Carry);
+            var Result0 = MultiplyAdd(Left.Limb0, Right.Limb0, 0, ref Carry);
 
-        var Result1 = MultiplyAdd(Left.Limb1, Right.Limb0, 0, ref Carry);
+            var Result1 = MultiplyAdd(Left.Limb1, Right.Limb0, 0, ref Carry);
 
-        var Result2 = MultiplyAdd(Left.Limb2, Right.Limb0, 0, ref Carry);
+            var Result2 = MultiplyAdd(Left.Limb2, Right.Limb0, 0, ref Carry);
 
-        var Result3 = (Left.Limb3 * Right.Limb0) + Carry;
+            var Result3 = (Left.Limb3 * Right.Limb0) + Carry;
 
-        Carry = 0;
+            Carry = 0;
 
-        Result1 = MultiplyAdd(Left.Limb0, Right.Limb1, Result1, ref Carry);
+            Result1 = MultiplyAdd(Left.Limb0, Right.Limb1, Result1, ref Carry);
 
-        Result2 = MultiplyAdd(Left.Limb1, Right.Limb1, Result2, ref Carry);
+            Result2 = MultiplyAdd(Left.Limb1, Right.Limb1, Result2, ref Carry);
 
-        Result3 += (Left.Limb2 * Right.Limb1) + Carry;
+            Result3 += (Left.Limb2 * Right.Limb1) + Carry;
 
-        Carry = 0;
+            Carry = 0;
 
-        Result2 = MultiplyAdd(Left.Limb0, Right.Limb2, Result2, ref Carry);
+            Result2 = MultiplyAdd(Left.Limb0, Right.Limb2, Result2, ref Carry);
 
-        Result3 += (Left.Limb1 * Right.Limb2) + Carry;
+            Result3 += (Left.Limb1 * Right.Limb2) + Carry;
 
-        Result3 += Left.Limb0 * Right.Limb3;
+            Result3 += Left.Limb0 * Right.Limb3;
 
-        return new UInt256(Result0, Result1, Result2, Result3);
+            return new UInt256(Result0, Result1, Result2, Result3);
+        }
     }
 
     /// <summary>Divides <paramref name="Left"/> by <paramref name="Right"/>, rounding toward zero.</summary>
@@ -96,15 +99,15 @@ public readonly partial struct UInt256
 
     /// <summary>Returns the two's complement negation, 2^256 - <paramref name="Value"/> modulo 2^256.</summary>
     /// <param name="Value">The operand.</param>
-    public static UInt256 operator -(UInt256 Value) => ~Value + One;
+    public static UInt256 operator -(UInt256 Value) => unchecked(~Value + One);
 
     /// <summary>Adds one, wrapping from the largest value to zero.</summary>
     /// <param name="Value">The operand.</param>
-    public static UInt256 operator ++(UInt256 Value) => Value + One;
+    public static UInt256 operator ++(UInt256 Value) => unchecked(Value + One);
 
     /// <summary>Subtracts one, wrapping from zero to the largest value.</summary>
     /// <param name="Value">The operand.</param>
-    public static UInt256 operator --(UInt256 Value) => Value - One;
+    public static UInt256 operator --(UInt256 Value) => unchecked(Value - One);
 
     // ───────────────────────────── Checked operators ─────────────────────────────
 
@@ -131,7 +134,7 @@ public readonly partial struct UInt256
         if (Left < Right)
             throw new OverflowException($"The Difference Does Not Fit In A {nameof(UInt256)}.");
 
-        return Left - Right;
+        return unchecked(Left - Right);
     }
 
     /// <summary>Multiplies two values in a <c>checked</c> context.</summary>
@@ -243,19 +246,22 @@ public readonly partial struct UInt256
     /// <param name="Exponent">The exponent.</param>
     public static UInt256 Exp(UInt256 Base, UInt256 Exponent)
     {
-        var Result = One;
-
-        var BitLength = BitCount - Exponent.CountLeadingZeros();
-
-        for (var Index = 0; Index < BitLength; Index++)
+        unchecked
         {
-            if (Exponent.TestBit(Index))
-                Result *= Base;
+            var Result = One;
 
-            Base *= Base;
+            var BitLength = BitCount - Exponent.CountLeadingZeros();
+
+            for (var Index = 0; Index < BitLength; Index++)
+            {
+                if (Exponent.TestBit(Index))
+                    Result *= Base;
+
+                Base *= Base;
+            }
+
+            return Result;
         }
-
-        return Result;
     }
 
     /// <summary>
@@ -303,35 +309,38 @@ public readonly partial struct UInt256
     /// <param name="Modulus">The modulus.</param>
     public static UInt256 MulMod(UInt256 Left, UInt256 Right, UInt256 Modulus)
     {
-        if (Modulus.IsZero)
-            return Zero;
-
-        Span<ulong> Product = stackalloc ulong[8];
-
-        MultiplyFull(Left, Right, Product);
-
-        if ((Product[4] | Product[5] | Product[6] | Product[7]) is 0)
-            return Mod(new UInt256(Product[0], Product[1], Product[2], Product[3]), Modulus);
-
-        Span<uint> Numerator = stackalloc uint[WordCount * 2];
-
-        Span<uint> Denominator = stackalloc uint[WordCount];
-
-        Span<uint> Quotient = stackalloc uint[WordCount * 2];
-
-        Span<uint> Remainder = stackalloc uint[WordCount];
-
-        for (var Index = 0; Index < Product.Length; Index++)
+        unchecked
         {
-            Numerator[Index * 2] = (uint)Product[Index];
-            Numerator[(Index * 2) + 1] = (uint)(Product[Index] >> 32);
+            if (Modulus.IsZero)
+                return Zero;
+
+            Span<ulong> Product = stackalloc ulong[8];
+
+            MultiplyFull(Left, Right, Product);
+
+            if ((Product[4] | Product[5] | Product[6] | Product[7]) is 0)
+                return Mod(new UInt256(Product[0], Product[1], Product[2], Product[3]), Modulus);
+
+            Span<uint> Numerator = stackalloc uint[WordCount * 2];
+
+            Span<uint> Denominator = stackalloc uint[WordCount];
+
+            Span<uint> Quotient = stackalloc uint[WordCount * 2];
+
+            Span<uint> Remainder = stackalloc uint[WordCount];
+
+            for (var Index = 0; Index < Product.Length; Index++)
+            {
+                Numerator[Index * 2] = (uint)Product[Index];
+                Numerator[(Index * 2) + 1] = (uint)(Product[Index] >> 32);
+            }
+
+            Modulus.CopyWordsTo(Denominator);
+
+            DivideWords(Numerator, Denominator, Quotient, Remainder);
+
+            return FromWords(Remainder);
         }
-
-        Modulus.CopyWordsTo(Denominator);
-
-        DivideWords(Numerator, Denominator, Quotient, Remainder);
-
-        return FromWords(Remainder);
     }
 
     /// <summary>Returns the two's complement negation, 2^256 - <paramref name="Value"/> modulo 2^256.</summary>
@@ -358,29 +367,35 @@ public readonly partial struct UInt256
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong AddLimb(ulong Left, ulong Right, ref ulong Carry)
     {
-        var Sum = Left + Right;
+        unchecked
+        {
+            var Sum = Left + Right;
 
-        var CarryOut = Sum < Left ? 1UL : 0UL;
+            var CarryOut = Sum < Left ? 1UL : 0UL;
 
-        var Result = Sum + Carry;
+            var Result = Sum + Carry;
 
-        Carry = CarryOut | (Result < Sum ? 1UL : 0UL);
+            Carry = CarryOut | (Result < Sum ? 1UL : 0UL);
 
-        return Result;
+            return Result;
+        }
     }
 
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong SubtractLimb(ulong Left, ulong Right, ref ulong Borrow)
     {
-        var Difference = Left - Right;
+        unchecked
+        {
+            var Difference = Left - Right;
 
-        var BorrowOut = Left < Right ? 1UL : 0UL;
+            var BorrowOut = Left < Right ? 1UL : 0UL;
 
-        var Result = Difference - Borrow;
+            var Result = Difference - Borrow;
 
-        Borrow = BorrowOut | (Difference < Borrow ? 1UL : 0UL);
+            Borrow = BorrowOut | (Difference < Borrow ? 1UL : 0UL);
 
-        return Result;
+            return Result;
+        }
     }
 
     /// <summary>
@@ -390,17 +405,20 @@ public readonly partial struct UInt256
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static ulong MultiplyAdd(ulong Left, ulong Right, ulong Addend, ref ulong Carry)
     {
-        var High = Math.BigMul(Left, Right, out var Low);
+        unchecked
+        {
+            var High = Math.BigMul(Left, Right, out var Low);
 
-        Low += Addend;
-        High += Low < Addend ? 1UL : 0UL;
+            Low += Addend;
+            High += Low < Addend ? 1UL : 0UL;
 
-        Low += Carry;
-        High += Low < Carry ? 1UL : 0UL;
+            Low += Carry;
+            High += Low < Carry ? 1UL : 0UL;
 
-        Carry = High;
+            Carry = High;
 
-        return Low;
+            return Low;
+        }
     }
 
     private static void MultiplyFull(UInt256 Left, UInt256 Right, Span<ulong> Product)
