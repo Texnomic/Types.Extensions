@@ -93,8 +93,11 @@ public readonly partial struct UInt256
         }
 
         BinaryPrimitives.WriteUInt64LittleEndian(destination, Limb0);
+
         BinaryPrimitives.WriteUInt64LittleEndian(destination[8..], Limb1);
+
         BinaryPrimitives.WriteUInt64LittleEndian(destination[16..], Limb2);
+
         BinaryPrimitives.WriteUInt64LittleEndian(destination[24..], Limb3);
 
         bytesWritten = Size;

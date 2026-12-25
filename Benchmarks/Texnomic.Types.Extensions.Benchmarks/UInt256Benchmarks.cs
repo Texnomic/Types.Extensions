@@ -19,9 +19,9 @@ public class UInt256Benchmarks
 
     private static readonly BigInteger Modulus = BigInteger.One << 256;
 
-    private byte[] LeftBytes = null!;
+    private byte[] LeftBytes;
 
-    private byte[] Destination = null!;
+    private byte[] Destination;
 
     private UInt256 Left;
 

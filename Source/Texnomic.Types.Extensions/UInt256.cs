@@ -12,9 +12,13 @@ namespace Texnomic.Types.Extensions;
 /// The type implements the <see cref="System.Numerics"/> generic math interfaces
 /// (<see cref="IBinaryInteger{TSelf}"/>, <see cref="IUnsignedNumber{TSelf}"/>,
 /// <see cref="IMinMaxValue{TSelf}"/>). Its operators keep the meaning they have on every other
-/// fixed-width .NET integer: <c>+</c>, <c>-</c> and <c>*</c> wrap modulo 2^256, <c>/</c> and
-/// <c>%</c> throw <see cref="DivideByZeroException"/> on a zero divisor, and the shift operators
-/// mask the shift count to the range 0 to 255.
+/// fixed-width .NET integer: <c>+</c>, <c>-</c> and <c>*</c> wrap modulo 2^256 and throw
+/// <see cref="OverflowException"/> in a <c>checked</c> context, the narrowing conversions to
+/// <see cref="ulong"/> and <see cref="UInt128"/> truncate and throw in a <c>checked</c> context,
+/// <c>/</c> and <c>%</c> throw <see cref="DivideByZeroException"/> on a zero divisor, and the
+/// shift operators mask the shift count to the range 0 to 255. The named methods
+/// (<see cref="Add"/>, <see cref="Subtract"/>, <see cref="Multiply"/> and the rest) always
+/// follow the EVM and never throw on overflow, whatever the context.
 /// </para>
 /// <para>
 /// Where the Ethereum Virtual Machine differs, the behaviour lives in a named method:
@@ -55,8 +59,11 @@ public readonly partial struct UInt256
     public UInt256(ulong Limb0, ulong Limb1, ulong Limb2, ulong Limb3)
     {
         this.Limb0 = Limb0;
+
         this.Limb1 = Limb1;
+
         this.Limb2 = Limb2;
+
         this.Limb3 = Limb3;
     }
 
@@ -88,7 +95,7 @@ public readonly partial struct UInt256
     public UInt256(ReadOnlySpan<byte> Bytes)
     {
         if (Bytes.Length > Size)
-            throw new ArgumentException($"A {nameof(UInt256)} takes at most {Size} bytes, got {Bytes.Length}.", nameof(Bytes));
+            throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {Size} Bytes, Got {Bytes.Length}.", nameof(Bytes));
 
         Span<byte> Buffer = stackalloc byte[Size];
 
@@ -97,8 +104,11 @@ public readonly partial struct UInt256
         Bytes.CopyTo(Buffer[(Size - Bytes.Length)..]);
 
         Limb3 = BinaryPrimitives.ReadUInt64BigEndian(Buffer);
+
         Limb2 = BinaryPrimitives.ReadUInt64BigEndian(Buffer[8..]);
+
         Limb1 = BinaryPrimitives.ReadUInt64BigEndian(Buffer[16..]);
+
         Limb0 = BinaryPrimitives.ReadUInt64BigEndian(Buffer[24..]);
     }
 
@@ -147,8 +157,11 @@ public readonly partial struct UInt256
     private void WriteBigEndian(Span<byte> Destination)
     {
         BinaryPrimitives.WriteUInt64BigEndian(Destination, Limb3);
+
         BinaryPrimitives.WriteUInt64BigEndian(Destination[8..], Limb2);
+
         BinaryPrimitives.WriteUInt64BigEndian(Destination[16..], Limb1);
+
         BinaryPrimitives.WriteUInt64BigEndian(Destination[24..], Limb0);
     }
 
@@ -174,6 +187,22 @@ public readonly partial struct UInt256
     /// <param name="Value">The value to truncate.</param>
     public static explicit operator UInt128(UInt256 Value) => Value.Lower;
 
+    /// <summary>Narrows to 64 bits in a <c>checked</c> context.</summary>
+    /// <param name="Value">The value to narrow.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 64 bits.</exception>
+    public static explicit operator checked ulong(UInt256 Value)
+        => Value.FitsUInt64
+            ? Value.Limb0
+            : throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt64)}.");
+
+    /// <summary>Narrows to 128 bits in a <c>checked</c> context.</summary>
+    /// <param name="Value">The value to narrow.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 128 bits.</exception>
+    public static explicit operator checked UInt128(UInt256 Value)
+        => Value.FitsUInt128
+            ? Value.Lower
+            : throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt128)}.");
+
     /// <summary>Converts a <see cref="BigInteger"/> in the range 0 to 2^256 - 1.</summary>
     /// <param name="Value">The value to convert.</param>
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or needs more than 256 bits.</exception>
@@ -193,7 +222,7 @@ public readonly partial struct UInt256
     public static UInt256 FromBigInteger(BigInteger Value)
     {
         if (Value.Sign < 0 || Value.GetByteCount(isUnsigned: true) > Size)
-            throw new OverflowException($"The value does not fit in a {nameof(UInt256)}.");
+            throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt256)}.");
 
         Span<byte> Buffer = stackalloc byte[Size];
 
@@ -252,12 +281,19 @@ public readonly partial struct UInt256
     private void CopyWordsTo(Span<uint> Destination)
     {
         Destination[0] = (uint)Limb0;
+
         Destination[1] = (uint)(Limb0 >> 32);
+
         Destination[2] = (uint)Limb1;
+
         Destination[3] = (uint)(Limb1 >> 32);
+
         Destination[4] = (uint)Limb2;
+
         Destination[5] = (uint)(Limb2 >> 32);
+
         Destination[6] = (uint)Limb3;
+
         Destination[7] = (uint)(Limb3 >> 32);
     }
 
