@@ -107,8 +107,9 @@ public readonly partial struct UInt256
     //
     // One signature each: two words in EVM stack order, the shift count first (SHL, SHR and SAR
     // pop the shift, then the value), as SignExtend takes its byte index first. There is no
-    // overload with an int count: with one, a call with its arguments swapped could still
-    // compile against the other. Code that has an int count uses the <<, >> and >>> operators.
+    // overload with an int count, here or on SignExtend: with one, a call with its arguments
+    // swapped could still compile against the other. Code that has an int count uses the <<,
+    // >> and >>> operators.
 
     /// <summary>
     /// EVM <c>SHL</c>: shifts <paramref name="Value"/> left by <paramref name="Shift"/> bits.

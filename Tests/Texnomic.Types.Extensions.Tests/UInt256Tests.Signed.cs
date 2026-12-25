@@ -114,14 +114,10 @@ public sealed partial class UInt256Tests
         var Expected = ExtendSign(Number(Value), ByteIndex);
 
         // Act
-        var FromInt = UInt256.SignExtend(ByteIndex, Word(Value));
-
-        var FromWord = UInt256.SignExtend(new UInt256((ulong)ByteIndex), Word(Value));
+        var Extended = UInt256.SignExtend(new UInt256((ulong)ByteIndex), Word(Value));
 
         // Assert
-        Assert.Equal(Expected, FromInt.ToBigInteger());
-
-        Assert.Equal(Expected, FromWord.ToBigInteger());
+        Assert.Equal(Expected, Extended.ToBigInteger());
     }
 
     [Theory(DisplayName = "SignExtend Matches Hand-Computed Words.")]
@@ -135,39 +131,47 @@ public sealed partial class UInt256Tests
     [InlineData(8, "8000000000000000", "8000000000000000")]
     [InlineData(30, "80000000000000000000000000000000000000000000000000000000000000", "ff80000000000000000000000000000000000000000000000000000000000000")]
     [InlineData(31, "8000000000000000000000000000000000000000000000000000000000000000", "8000000000000000000000000000000000000000000000000000000000000000")]
-    public void SignExtendKnownAnswers(int ByteIndex, string Value, string Expected)
+    public void SignExtendKnownAnswers(ulong ByteIndex, string Value, string Expected)
     {
         // Act
-        var Extended = UInt256.SignExtend(ByteIndex, Word(Value));
+        var Extended = UInt256.SignExtend(new UInt256(ByteIndex), Word(Value));
 
         // Assert
         Assert.Equal(Word(Expected), Extended);
     }
 
-    [Fact(DisplayName = "A Swapped SignExtend Call With A Literal Index Compiles And Binds To The All-Word Overload.")]
-    public void SignExtendSwappedLiteralBinds()
+    [Fact(DisplayName = "SignExtend Has One Signature: Two Words, Index First.")]
+    public void SignExtendSingleSignature()
     {
-        // Arrange: this pins a hazard, not a feature. SignExtend has an int-index and a
-        // word-index overload. With the arguments swapped, (Value, 0) cannot bind to
-        // (int ByteIndex, UInt256 Value), but the literal converts to UInt256, so the call
-        // binds to (UInt256 ByteIndex, UInt256 Value) and extends 0 from byte 0x80.
-        var Value = new UInt256(0x80);
-
-        byte Index = 0;
+        // Arrange: a second overload with an int index would let a swapped call compile against
+        // the other one, so the public surface is pinned here.
+        var Methods = typeof(UInt256).GetMethods().Where(Method => Method.Name is nameof(UInt256.SignExtend)).ToArray();
 
         // Act
-        var Intended = UInt256.SignExtend(0, Value);
+        var Parameters = Methods.Single().GetParameters();
 
-        var SwappedLiteral = UInt256.SignExtend(Value, 0);
+        // Assert
+        Assert.Equal(["ByteIndex", "Value"], Parameters.Select(Parameter => Parameter.Name));
 
-        var SwappedByte = UInt256.SignExtend(Value, Index);
+        Assert.All(Parameters, Parameter => Assert.Equal(typeof(UInt256), Parameter.ParameterType));
+    }
 
-        // Assert: byte 0 of 0x80 has its sign bit set, so the intended call fills with ones.
-        Assert.Equal(Negative(0x80), Intended);
+    [Fact(DisplayName = "SignExtend Reads Its First Argument As The Index, Not The Value.")]
+    public void SignExtendArgumentOrder()
+    {
+        // Arrange: byte 0 of 0x80 has its sign bit set, so extending 0x80 from index 0 fills
+        // with ones, while extending 0 from index 0x80 leaves 0.
+        var Value = new UInt256(0x80);
 
-        Assert.Equal(UInt256.Zero, SwappedLiteral);
+        // Act
+        var Extended = UInt256.SignExtend(UInt256.Zero, Value);
 
-        Assert.Equal(UInt256.Zero, SwappedByte);
+        var FromLiteral = UInt256.SignExtend(0, Value);
+
+        // Assert
+        Assert.Equal(Negative(0x80), Extended);
+
+        Assert.Equal(Extended, FromLiteral);
     }
 
     [Fact(DisplayName = "SignExtend Leaves The Value Unchanged For An Index Beyond 64 Bits.")]

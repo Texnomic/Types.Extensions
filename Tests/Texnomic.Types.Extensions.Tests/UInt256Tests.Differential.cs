@@ -179,13 +179,20 @@ public sealed partial class UInt256Tests
         {
             var (Value, Number) = NextOperand(Random);
 
-            var ByteIndex = Random.Next(0, 40);
+            // Most indexes are small; one in eight is a whole random word, almost always above 31.
+            var (ByteIndex, IndexNumber) = Random.Next(8) is 0
+                ? NextOperand(Random)
+                : NextIndex(Random);
+
+            var Expected = IndexNumber >= 31
+                ? Number
+                : ExtendSign(Number, (int)IndexNumber);
 
             // Act
             var Actual = UInt256.SignExtend(ByteIndex, Value);
 
             // Assert
-            if (Actual.ToBigInteger() != ExtendSign(Number, ByteIndex))
+            if (Actual.ToBigInteger() != Expected)
                 Assert.Fail($"SignExtend({ByteIndex}, {Value}) gave {Actual}.");
         }
     }
@@ -308,6 +315,13 @@ public sealed partial class UInt256Tests
             WriteRightAligned(Wrap((BigInteger.One << Random.Next(0, 256)) + Random.Next(-1, 2)), Bytes);
 
         return (new UInt256(Bytes), new BigInteger(Bytes, isUnsigned: true, isBigEndian: true));
+    }
+
+    private static (UInt256 Word, BigInteger Number) NextIndex(Random Random)
+    {
+        var Index = Random.Next(0, 40);
+
+        return (new UInt256((ulong)Index), Index);
     }
 
     private static (UInt256 Word, BigInteger Number) NextCount(Random Random)

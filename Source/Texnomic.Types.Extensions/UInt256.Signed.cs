@@ -51,19 +51,20 @@ public readonly partial struct UInt256
     /// <paramref name="ByteIndex"/> + 1 bytes and extends its sign bit through bit 255. An index
     /// of 31 or more returns the value unchanged.
     /// </summary>
-    /// <param name="ByteIndex">The position of the byte that holds the sign bit, counted from the least significant byte.</param>
+    /// <remarks>
+    /// This is the only signature: two words in EVM stack order, index first. There is no
+    /// overload with an int index, for the reason given on the named shifts.
+    /// </remarks>
+    /// <param name="ByteIndex">The position of the byte that holds the sign bit, counted from the least significant byte; the top of the EVM stack.</param>
     /// <param name="Value">The value to extend.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="ByteIndex"/> is negative.</exception>
-    public static UInt256 SignExtend(int ByteIndex, UInt256 Value)
+    public static UInt256 SignExtend(UInt256 ByteIndex, UInt256 Value)
     {
         unchecked
         {
-            ArgumentOutOfRangeException.ThrowIfNegative(ByteIndex);
-
-            if (ByteIndex >= Size - 1)
+            if (ByteIndex.FitsUInt64 is false || ByteIndex.Limb0 >= Size - 1)
                 return Value;
 
-            var SignBit = (ByteIndex * 8) + 7;
+            var SignBit = ((int)ByteIndex.Limb0 * 8) + 7;
 
             // Ones at and below the sign bit; SignBit is at most 247, so the shift stays in range.
             var Mask = ShiftLeftCore(One, SignBit + 1) - One;
@@ -73,14 +74,6 @@ public readonly partial struct UInt256
                 : Value & Mask;
         }
     }
-
-    /// <summary>EVM <c>SIGNEXTEND</c> with a 256-bit index, as the opcode takes it from the stack.</summary>
-    /// <param name="ByteIndex">The position of the byte that holds the sign bit, counted from the least significant byte.</param>
-    /// <param name="Value">The value to extend.</param>
-    public static UInt256 SignExtend(UInt256 ByteIndex, UInt256 Value)
-        => ByteIndex.FitsUInt64 && ByteIndex.Limb0 < Size - 1
-            ? SignExtend((int)ByteIndex.Limb0, Value)
-            : Value;
 
     /// <summary>EVM <c>SLT</c>: whether <paramref name="Left"/> is less than <paramref name="Right"/> as two's complement signed integers.</summary>
     /// <param name="Left">The first operand.</param>
