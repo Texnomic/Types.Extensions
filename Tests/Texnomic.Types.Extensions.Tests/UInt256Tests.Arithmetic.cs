@@ -323,4 +323,151 @@ public sealed partial class UInt256Tests
         // Assert
         Assert.Equal(Expected, Result.ToBigInteger());
     }
+
+    [Theory(DisplayName = "AddMod Corrects An Overestimated Quotient Digit On The 257-Bit Sum.")]
+    [InlineData("743ba30f800000010000000080000001fffffffe8000000103bf26d800000002", "fffffffefffffffefffffffe00000001fffffffffffffffffffffffefffffffe", "800000008000000080000000")]
+    [InlineData("7fffffff7fffffff00000001000000018d45fc9ffffffffe000000007fffffff", "ffffffff00000002ffffffff800000010000000200000001d59eaf2fffffffff", "20000000200000002")]
+    public void AddModAddBack(string Left, string Right, string Modulo)
+    {
+        // Arrange: operands found by search whose sum is 2^256 or more, so the division runs on
+        // a nine-word dividend, and whose long division takes the add-back step.
+        var Expected = (Number(Left) + Number(Right)) % Number(Modulo);
+
+        // Act
+        var Result = UInt256.AddMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.True(Number(Left) + Number(Right) >= Modulus);
+
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "MulMod Corrects An Overestimated Quotient Digit On The 512-Bit Product.")]
+    [InlineData("80000001000000006e4a269be3ae7daf7fffffff8000000100000001ffffffff", "800000007ffffffffffffffe800000010000000076c14aa800000000ffffffff", "8000000080000000ffffffff000000009fdc27d8")]
+    [InlineData("7fffffffffffffff000000010000000200000000fffffffe000000007fffffff", "8000000080000001800000017fffffff05479201fffffffe800000007fffffff", "800000010000000080000000")]
+    public void MulModAddBack(string Left, string Right, string Modulo)
+    {
+        // Arrange: operands found by search whose product is 2^256 or more, so the division
+        // runs on a sixteen-word dividend, and whose long division takes the add-back step.
+        var Expected = Number(Left) * Number(Right) % Number(Modulo);
+
+        // Act
+        var Result = UInt256.MulMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.True(Number(Left) * Number(Right) >= Modulus);
+
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "Checked Operators Throw Where The Unchecked Ones Wrap.")]
+    public void CheckedOperatorsThrow()
+    {
+        // Arrange
+        var Largest = UInt256.MaxValue;
+
+        var Smallest = UInt256.Zero;
+
+        var Half = Word(SignBit);
+
+        // Assert
+        Assert.Throws<OverflowException>(() => checked(Largest + UInt256.One));
+
+        Assert.Throws<OverflowException>(() => checked(Smallest - UInt256.One));
+
+        Assert.Throws<OverflowException>(() => checked(Half * new UInt256(2)));
+
+        Assert.Throws<OverflowException>(() => checked(-UInt256.One));
+
+        Assert.Throws<OverflowException>(() => checked(++Largest));
+
+        Assert.Throws<OverflowException>(() => checked(--Smallest));
+
+        Assert.Equal(UInt256.Zero, unchecked(Largest + UInt256.One));
+
+        Assert.Equal(UInt256.MaxValue, unchecked(Smallest - UInt256.One));
+
+        Assert.Equal(UInt256.Zero, unchecked(Half * new UInt256(2)));
+
+        Assert.Equal(UInt256.MaxValue, unchecked(-UInt256.One));
+    }
+
+    [Theory(DisplayName = "Checked Operators Agree With BigInteger Whenever The Result Fits.")]
+    [MemberData(nameof(EdgePairs))]
+    public void CheckedOperatorsInRange(string Left, string Right)
+    {
+        // Arrange
+        var Sum = Number(Left) + Number(Right);
+
+        var Difference = Number(Left) - Number(Right);
+
+        var Product = Number(Left) * Number(Right);
+
+        // Assert: each operator either gives the exact result or reports that it does not fit.
+        if (Sum < Modulus)
+            Assert.Equal(Sum, checked(Word(Left) + Word(Right)).ToBigInteger());
+        else
+            Assert.Throws<OverflowException>(() => checked(Word(Left) + Word(Right)));
+
+        if (Difference.Sign >= 0)
+            Assert.Equal(Difference, checked(Word(Left) - Word(Right)).ToBigInteger());
+        else
+            Assert.Throws<OverflowException>(() => checked(Word(Left) - Word(Right)));
+
+        if (Product < Modulus)
+            Assert.Equal(Product, checked(Word(Left) * Word(Right)).ToBigInteger());
+        else
+            Assert.Throws<OverflowException>(() => checked(Word(Left) * Word(Right)));
+    }
+
+    [Fact(DisplayName = "Checked Negation, Increment And Decrement Pass Values That Fit.")]
+    public void CheckedUnaryInRange()
+    {
+        // Arrange
+        var Low = UInt256.Zero;
+
+        var High = UInt256.MaxValue;
+
+        // Act
+        var Negated = checked(-UInt256.Zero);
+
+        checked
+        {
+            Low++;
+
+            High--;
+        }
+
+        // Assert
+        Assert.Equal(UInt256.Zero, Negated);
+
+        Assert.Equal(UInt256.One, Low);
+
+        Assert.Equal(Word(Modulus - 2), High);
+    }
+
+    [Fact(DisplayName = "Named EVM Methods Wrap Even Inside A Checked Block.")]
+    public void NamedMethodsIgnoreChecked()
+    {
+        // Act
+        checked
+        {
+            var Sum = UInt256.Add(UInt256.MaxValue, UInt256.One);
+
+            var Difference = UInt256.Subtract(UInt256.Zero, UInt256.One);
+
+            var Product = UInt256.Multiply(UInt256.MaxValue, UInt256.MaxValue);
+
+            var Negation = UInt256.Negate(UInt256.One);
+
+            // Assert
+            Assert.Equal(UInt256.Zero, Sum);
+
+            Assert.Equal(UInt256.MaxValue, Difference);
+
+            Assert.Equal(UInt256.One, Product);
+
+            Assert.Equal(UInt256.MaxValue, Negation);
+        }
+    }
 }

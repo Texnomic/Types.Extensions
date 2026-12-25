@@ -145,6 +145,67 @@ public sealed partial class UInt256Tests
         Assert.Equal(Original, Back);
     }
 
+    [Theory(DisplayName = "The Default Parse Reads Back What ToString Writes.")]
+    [MemberData(nameof(Edges))]
+    public void DefaultParseRoundTrip(string Value)
+    {
+        // Arrange
+        var Original = Word(Value);
+
+        var Text = Original.ToString();
+
+        // Act
+        var Parsed = UInt256.Parse(Text, CultureInfo.InvariantCulture);
+
+        var FromSpan = UInt256.Parse(Text.AsSpan(), CultureInfo.InvariantCulture);
+
+        var Tried = UInt256.TryParse(Text, CultureInfo.InvariantCulture, out var TriedValue);
+
+        var TriedSpan = UInt256.TryParse(Text.AsSpan(), CultureInfo.InvariantCulture, out var TriedSpanValue);
+
+        // Assert
+        Assert.Equal(Original, Parsed);
+
+        Assert.Equal(Original, FromSpan);
+
+        Assert.True(Tried);
+
+        Assert.Equal(Original, TriedValue);
+
+        Assert.True(TriedSpan);
+
+        Assert.Equal(Original, TriedSpanValue);
+    }
+
+    [Theory(DisplayName = "The Default Parse Tells Hexadecimal From Decimal By The Prefix.")]
+    [InlineData("255", "ff")]
+    [InlineData("0xff", "ff")]
+    [InlineData("0XFF", "ff")]
+    [InlineData("  0x2a  ", "2a")]
+    [InlineData("10", "a")]
+    [InlineData("0x10", "10")]
+    [InlineData("0", "0")]
+    public void DefaultParsePrefix(string Text, string Expected)
+    {
+        // Act
+        var Value = UInt256.Parse(Text, CultureInfo.InvariantCulture);
+
+        // Assert
+        Assert.Equal(Word(Expected), Value);
+    }
+
+    [Theory(DisplayName = "The Default Parse Rejects A Bare Prefix And Unprefixed Hexadecimal.")]
+    [InlineData("0x")]
+    [InlineData("ff")]
+    [InlineData("0xgg")]
+    public void DefaultParseMalformed(string Text)
+    {
+        // Assert
+        Assert.Throws<FormatException>(() => UInt256.Parse(Text, CultureInfo.InvariantCulture));
+
+        Assert.False(UInt256.TryParse(Text, CultureInfo.InvariantCulture, out _));
+    }
+
     [Theory(DisplayName = "Parse Rejects Values Outside The Range With An Overflow.")]
     [InlineData("-1")]
     [InlineData("115792089237316195423570985008687907853269984665640564039457584007913129639936")]

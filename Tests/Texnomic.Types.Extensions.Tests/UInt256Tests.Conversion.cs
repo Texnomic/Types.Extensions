@@ -282,4 +282,83 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(32, UInt256.Size);
     }
+
+    [Fact(DisplayName = "Checked Narrowing Throws Where Unchecked Narrowing Truncates.")]
+    public void CheckedNarrowing()
+    {
+        // Arrange
+        var BeyondUInt64 = Word(BigInteger.One << 64);
+
+        var BeyondUInt128 = Word(BigInteger.One << 128);
+
+        var Fits = new UInt256(ulong.MaxValue);
+
+        // Assert
+        Assert.Throws<OverflowException>(() => checked((ulong)BeyondUInt64));
+
+        Assert.Throws<OverflowException>(() => checked((UInt128)BeyondUInt128));
+
+        Assert.Equal(0UL, unchecked((ulong)BeyondUInt64));
+
+        Assert.Equal(UInt128.Zero, unchecked((UInt128)BeyondUInt128));
+
+        Assert.Equal(ulong.MaxValue, checked((ulong)Fits));
+
+        Assert.Equal(UInt128.One << 64, checked((UInt128)BeyondUInt64));
+    }
+
+    [Fact(DisplayName = "TryReadLittleEndian Accepts Longer Input Only When The Extra Bytes Are Zero.")]
+    public void TryReadLittleEndianLong()
+    {
+        // Arrange: in little-endian order the extra bytes are the ones after the first 32.
+        var Padded = new byte[40];
+
+        Padded[0] = 0x2a;
+
+        Padded[31] = 0x80;
+
+        var Overflowing = new byte[33];
+
+        Overflowing[32] = 0x01;
+
+        // Act
+        var PaddedRead = UInt256.TryReadLittleEndian(Padded, isUnsigned: true, out var Value);
+
+        var SignedRead = UInt256.TryReadLittleEndian(Padded, isUnsigned: false, out var SignedValue);
+
+        var OverflowingRead = UInt256.TryReadLittleEndian(Overflowing, isUnsigned: true, out var Rejected);
+
+        // Assert
+        Assert.True(PaddedRead);
+
+        Assert.Equal(Word(SignBit + 0x2a), Value);
+
+        Assert.True(SignedRead);
+
+        Assert.Equal(Value, SignedValue);
+
+        Assert.False(OverflowingRead);
+
+        Assert.Equal(UInt256.Zero, Rejected);
+    }
+
+    [Fact(DisplayName = "TryReadBigEndian Reads A Positive Signed Input Longer Than 32 Bytes.")]
+    public void TryReadBigEndianLongSigned()
+    {
+        // Arrange: 33 bytes whose leading byte is zero, so the 256-bit value with its top bit
+        // set is positive as a signed number.
+        var Bytes = new byte[33];
+
+        Bytes[1] = 0x80;
+
+        Bytes[32] = 0x01;
+
+        // Act
+        var Read = UInt256.TryReadBigEndian(Bytes, isUnsigned: false, out var Value);
+
+        // Assert
+        Assert.True(Read);
+
+        Assert.Equal(Word(SignBit + 1), Value);
+    }
 }

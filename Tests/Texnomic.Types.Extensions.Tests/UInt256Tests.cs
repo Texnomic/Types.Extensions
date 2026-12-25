@@ -11,14 +11,20 @@ public sealed partial class UInt256Tests
 
     private static readonly BigInteger SignBit = BigInteger.One << 255;
 
-    /// <summary>0, 1, 2^64 - 1, 2^64, 2^128, 2^255 - 1, 2^255, 2^256 - 1, as hexadecimal digits.</summary>
+    /// <summary>
+    /// 0, 1, 2^64 - 1, 2^64, 2^64 + 1, 2^128 - 1, 2^128, 2^192, 2^255 - 1, 2^255, 2^256 - 1, as
+    /// hexadecimal digits: every limb boundary from both sides, and the sign boundary.
+    /// </summary>
     private static readonly string[] EdgeValues =
     [
         "0",
         "1",
         "ffffffffffffffff",
         "10000000000000000",
+        "10000000000000001",
+        new string('f', 32),
         $"1{new string('0', 32)}",
+        $"1{new string('0', 48)}",
         $"7{new string('f', 63)}",
         $"8{new string('0', 63)}",
         new string('f', 64),
