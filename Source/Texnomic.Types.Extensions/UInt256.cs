@@ -26,7 +26,7 @@ namespace Texnomic.Types.Extensions;
 /// <see cref="ShiftLeft"/>, <see cref="ShiftRight"/> and
 /// <see cref="ShiftRightArithmetic"/> saturate at a count of 256, and the signed
 /// and modular opcodes (<see cref="SignedDivide"/>, <see cref="SignedMod"/>,
-/// <see cref="AddMod"/>, <see cref="MulMod"/>, <see cref="SignExtend(int, UInt256)"/>,
+/// <see cref="AddMod"/>, <see cref="MulMod"/>, <see cref="SignExtend"/>,
 /// <see cref="SignedLessThan"/>, <see cref="SignedGreaterThan"/>) have no operator at all.
 /// </para>
 /// </remarks>
