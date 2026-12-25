@@ -6,6 +6,7 @@ namespace Texnomic.Types.Extensions.Tests;
 /// </summary>
 public sealed partial class UInt256Tests
 {
+    /// <summary>The base seed. Each operation adds its own offset, so no two share operands.</summary>
     private const int Seed = 20261225;
 
     private const int Iterations = 5000;
@@ -18,28 +19,29 @@ public sealed partial class UInt256Tests
 
     [Fact(DisplayName = "Add Matches BigInteger On Random Operands.")]
     public void DifferentialAdd()
-        => Differential("Add", UInt256.Add, (Left, Right) => Wrap(Left + Right));
+        => Differential("Add", Seed + 1, UInt256.Add, (Left, Right) => Wrap(Left + Right));
 
     [Fact(DisplayName = "Subtract Matches BigInteger On Random Operands.")]
     public void DifferentialSubtract()
-        => Differential("Subtract", UInt256.Subtract, (Left, Right) => Wrap(Left - Right));
+        => Differential("Subtract", Seed + 2, UInt256.Subtract, (Left, Right) => Wrap(Left - Right));
 
     [Fact(DisplayName = "Multiply Matches BigInteger On Random Operands.")]
     public void DifferentialMultiply()
-        => Differential("Multiply", UInt256.Multiply, (Left, Right) => Wrap(Left * Right));
+        => Differential("Multiply", Seed + 3, UInt256.Multiply, (Left, Right) => Wrap(Left * Right));
 
     [Fact(DisplayName = "Divide Matches BigInteger On Random Operands.")]
     public void DifferentialDivide()
-        => Differential("Divide", UInt256.Divide, (Left, Right) => Right.IsZero ? BigInteger.Zero : Left / Right);
+        => Differential("Divide", Seed + 4, UInt256.Divide, (Left, Right) => Right.IsZero ? BigInteger.Zero : Left / Right);
 
     [Fact(DisplayName = "Mod Matches BigInteger On Random Operands.")]
     public void DifferentialMod()
-        => Differential("Mod", UInt256.Mod, (Left, Right) => Right.IsZero ? BigInteger.Zero : Left % Right);
+        => Differential("Mod", Seed + 5, UInt256.Mod, (Left, Right) => Right.IsZero ? BigInteger.Zero : Left % Right);
 
     [Fact(DisplayName = "SignedDivide Matches BigInteger On Random Operands.")]
     public void DifferentialSignedDivide()
         => Differential(
             "SignedDivide",
+            Seed + 6,
             UInt256.SignedDivide,
             (Left, Right) => Right.IsZero ? BigInteger.Zero : Wrap(BigInteger.Divide(Signed(Left), Signed(Right))));
 
@@ -47,30 +49,31 @@ public sealed partial class UInt256Tests
     public void DifferentialSignedMod()
         => Differential(
             "SignedMod",
+            Seed + 7,
             UInt256.SignedMod,
             (Left, Right) => Right.IsZero ? BigInteger.Zero : Wrap(BigInteger.Remainder(Signed(Left), Signed(Right))));
 
     [Fact(DisplayName = "Exp Matches BigInteger On Random Operands.")]
     public void DifferentialExp()
-        => Differential("Exp", UInt256.Exp, (Left, Right) => BigInteger.ModPow(Left, Right, Modulus));
+        => Differential("Exp", Seed + 8, UInt256.Exp, (Left, Right) => BigInteger.ModPow(Left, Right, Modulus));
 
     [Fact(DisplayName = "And, Or And Xor Match BigInteger On Random Operands.")]
     public void DifferentialBitwise()
     {
-        Differential("And", UInt256.And, (Left, Right) => Left & Right);
+        Differential("And", Seed + 9, UInt256.And, (Left, Right) => Left & Right);
 
-        Differential("Or", UInt256.Or, (Left, Right) => Left | Right);
+        Differential("Or", Seed + 10, UInt256.Or, (Left, Right) => Left | Right);
 
-        Differential("Xor", UInt256.Xor, (Left, Right) => Left ^ Right);
+        Differential("Xor", Seed + 11, UInt256.Xor, (Left, Right) => Left ^ Right);
 
-        Differential("Not", (Left, _) => UInt256.Not(Left), (Left, _) => Modulus - 1 - Left);
+        Differential("Not", Seed + 12, (Left, _) => UInt256.Not(Left), (Left, _) => Modulus - 1 - Left);
     }
 
     [Fact(DisplayName = "AddMod Matches BigInteger On Random Operands.")]
     public void DifferentialAddMod()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 21);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -97,7 +100,7 @@ public sealed partial class UInt256Tests
     public void DifferentialMulMod()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 22);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -124,7 +127,7 @@ public sealed partial class UInt256Tests
     public void DifferentialShifts()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 23);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -155,7 +158,7 @@ public sealed partial class UInt256Tests
     public void DifferentialSignExtend()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 24);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -176,7 +179,7 @@ public sealed partial class UInt256Tests
     public void DifferentialComparison()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 25);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -210,7 +213,7 @@ public sealed partial class UInt256Tests
     public void DifferentialRoundTrips()
     {
         // Arrange
-        var Random = new Random(Seed);
+        var Random = new Random(Seed + 26);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -225,8 +228,10 @@ public sealed partial class UInt256Tests
 
             var FromHexadecimal = UInt256.Parse(Value.ToString(), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
 
+            var FromDefault = UInt256.Parse(Value.ToString(), CultureInfo.InvariantCulture);
+
             // Assert
-            if (FromBytes != Value || FromDecimal != Value || FromHexadecimal != Value)
+            if (FromBytes != Value || FromDecimal != Value || FromHexadecimal != Value || FromDefault != Value)
                 Assert.Fail($"{Value} did not round-trip.");
 
             if (Decimal != Number.ToString(CultureInfo.InvariantCulture))
@@ -234,9 +239,9 @@ public sealed partial class UInt256Tests
         }
     }
 
-    private static void Differential(string Operation, Func<UInt256, UInt256, UInt256> Actual, Func<BigInteger, BigInteger, BigInteger> Expected)
+    private static void Differential(string Operation, int OperationSeed, Func<UInt256, UInt256, UInt256> Actual, Func<BigInteger, BigInteger, BigInteger> Expected)
     {
-        var Random = new Random(Seed);
+        var Random = new Random(OperationSeed);
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
         {
@@ -261,9 +266,11 @@ public sealed partial class UInt256Tests
     {
         var Bytes = new byte[32];
 
-        var Kind = Random.Next(4);
+        var Kind = Random.Next(7);
 
-        // 0: 32 random bytes. 1: a random number of low bytes. 2: boundary words. 3: an edge value.
+        // 0: 32 random bytes. 1: a random number of low bytes. 2: boundary 32-bit words.
+        // 3: an edge value. 4: limbs of all zeros or all ones. 5: a small value.
+        // 6: a power of two, or one either side of it.
         if (Kind is 0)
             Random.NextBytes(Bytes);
 
@@ -274,13 +281,34 @@ public sealed partial class UInt256Tests
             FillBoundaryWords(Random, Bytes);
 
         if (Kind is 3)
-        {
-            var Edge = Number(EdgeValues[Random.Next(EdgeValues.Length)]).ToByteArray(isUnsigned: true, isBigEndian: true);
+            WriteRightAligned(Number(EdgeValues[Random.Next(EdgeValues.Length)]), Bytes);
 
-            Edge.CopyTo(Bytes, 32 - Edge.Length);
-        }
+        if (Kind is 4)
+            FillSolidLimbs(Random, Bytes);
+
+        if (Kind is 5)
+            WriteRightAligned(Random.Next(0, 1 << 16), Bytes);
+
+        if (Kind is 6)
+            WriteRightAligned(Wrap((BigInteger.One << Random.Next(0, 256)) + Random.Next(-1, 2)), Bytes);
 
         return (new UInt256(Bytes), new BigInteger(Bytes, isUnsigned: true, isBigEndian: true));
+    }
+
+    private static void WriteRightAligned(BigInteger Value, byte[] Bytes)
+    {
+        var Minimal = Value.ToByteArray(isUnsigned: true, isBigEndian: true);
+
+        Minimal.CopyTo(Bytes, 32 - Minimal.Length);
+    }
+
+    private static void FillSolidLimbs(Random Random, byte[] Bytes)
+    {
+        for (var Limb = 0; Limb < 4; Limb++)
+        {
+            if (Random.Next(2) is 1)
+                Bytes.AsSpan(Limb * 8, 8).Fill(0xff);
+        }
     }
 
     private static void FillBoundaryWords(Random Random, byte[] Bytes)
