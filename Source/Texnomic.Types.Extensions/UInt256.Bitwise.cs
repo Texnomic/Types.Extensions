@@ -106,10 +106,12 @@ public readonly partial struct UInt256
     // ───────────────────────────── EVM shifts ─────────────────────────────
     //
     // One signature each: two words in EVM stack order, the shift count first (SHL, SHR and SAR
-    // pop the shift, then the value), as SignExtend takes its byte index first. There is no
-    // overload with an int count, here or on SignExtend: with one, a call with its arguments
-    // swapped could still compile against the other. Code that has an int count uses the <<,
-    // >> and >>> operators.
+    // pop the shift, then the value), as SignExtend takes its byte index first. Code that has
+    // an int count uses the <<, >> and >>> operators.
+    //
+    // Known hazard: both parameters are UInt256 and integers convert to UInt256 implicitly, so
+    // a swapped call such as ShiftLeft(Value, 8) compiles and shifts 8 by Value. Tests pin this;
+    // docs/decisions/0001-uint256.md lists the ways out.
 
     /// <summary>
     /// EVM <c>SHL</c>: shifts <paramref name="Value"/> left by <paramref name="Shift"/> bits.

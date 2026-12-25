@@ -52,8 +52,9 @@ public readonly partial struct UInt256
     /// of 31 or more returns the value unchanged.
     /// </summary>
     /// <remarks>
-    /// This is the only signature: two words in EVM stack order, index first. There is no
-    /// overload with an int index, for the reason given on the named shifts.
+    /// This is the only signature: two words in EVM stack order, index first. Both parameters
+    /// are <see cref="UInt256"/> and integers convert to it implicitly, so a swapped call such
+    /// as <c>SignExtend(Value, 0)</c> compiles and extends 0 instead of the value.
     /// </remarks>
     /// <param name="ByteIndex">The position of the byte that holds the sign bit, counted from the least significant byte; the top of the EVM stack.</param>
     /// <param name="Value">The value to extend.</param>
