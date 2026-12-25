@@ -189,15 +189,16 @@ public sealed partial class UInt256Tests
     }
 
     [Theory(DisplayName = "Division Corrects An Overestimated Quotient Digit.")]
-    [InlineData("800000000000000000000003", "200000000000000000000001")]
-    [InlineData("80000000fffffffe00000000", "80000000ffffffff")]
-    [InlineData("7fff000080000000000000000000", "80000000000000000001")]
+    [InlineData("80000000000000000000000300000000000000000000000000000000", "200000000000000000000001")]
+    [InlineData("80000000fffffffe0000000000000000000000000000000000000000", "80000000ffffffff")]
+    [InlineData("7fff00008000000000000000000000000000000000000000000000000000", "80000000000000000001")]
     [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffff00000000000000000000000000000001")]
     [InlineData("fffffffffffffffffffffffffffffffe00000000000000000000000000000000", "80000000000000000000000000000000ffffffffffffffffffffffffffffffff")]
     public void DivideAddBack(string Left, string Right)
     {
         // Arrange: operands from Hacker's Delight (divmnu) and Knuth 4.3.1 that force the
-        // quotient-digit correction loop and the add-back step of long division.
+        // quotient-digit correction loop and the add-back step of long division. The first
+        // three dividends are scaled by 2^128 so they are too wide for the 128-bit fast path.
         var Dividend = Number(Left);
 
         var Divisor = Number(Right);
