@@ -1,5 +1,7 @@
 // Global using directives
 
+global using System.Buffers.Binary;
+global using System.Globalization;
 global using System.Numerics;
 global using System.Text.Json;
 global using Texnomic.Types.Extensions;

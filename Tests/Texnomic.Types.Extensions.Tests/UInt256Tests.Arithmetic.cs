@@ -1,0 +1,325 @@
+namespace Texnomic.Types.Extensions.Tests;
+
+public sealed partial class UInt256Tests
+{
+    [Theory(DisplayName = "Add Wraps Modulo 2^256.")]
+    [MemberData(nameof(EdgePairs))]
+    public void AddWraps(string Left, string Right)
+    {
+        // Arrange
+        var Expected = Wrap(Number(Left) + Number(Right));
+
+        // Act
+        var Named = UInt256.Add(Word(Left), Word(Right));
+
+        var Operator = Word(Left) + Word(Right);
+
+        // Assert
+        Assert.Equal(Expected, Named.ToBigInteger());
+
+        Assert.Equal(Expected, Operator.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Subtract Wraps Modulo 2^256.")]
+    [MemberData(nameof(EdgePairs))]
+    public void SubtractWraps(string Left, string Right)
+    {
+        // Arrange
+        var Expected = Wrap(Number(Left) - Number(Right));
+
+        // Act
+        var Named = UInt256.Subtract(Word(Left), Word(Right));
+
+        var Operator = Word(Left) - Word(Right);
+
+        // Assert
+        Assert.Equal(Expected, Named.ToBigInteger());
+
+        Assert.Equal(Expected, Operator.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Multiply Keeps The Low 256 Bits.")]
+    [MemberData(nameof(EdgePairs))]
+    public void MultiplyWraps(string Left, string Right)
+    {
+        // Arrange
+        var Expected = Wrap(Number(Left) * Number(Right));
+
+        // Act
+        var Named = UInt256.Multiply(Word(Left), Word(Right));
+
+        var Operator = Word(Left) * Word(Right);
+
+        // Assert
+        Assert.Equal(Expected, Named.ToBigInteger());
+
+        Assert.Equal(Expected, Operator.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "The Largest Value Plus One Is Zero.")]
+    public void AddOverflow()
+    {
+        // Act
+        var Sum = UInt256.MaxValue + UInt256.One;
+
+        // Assert
+        Assert.Equal(UInt256.Zero, Sum);
+    }
+
+    [Fact(DisplayName = "Zero Minus One Is The Largest Value.")]
+    public void SubtractUnderflow()
+    {
+        // Act
+        var Difference = UInt256.Zero - UInt256.One;
+
+        // Assert
+        Assert.Equal(UInt256.MaxValue, Difference);
+    }
+
+    [Fact(DisplayName = "The Largest Value Squared Wraps To One.")]
+    public void MultiplyOverflow()
+    {
+        // Act
+        var Product = UInt256.MaxValue * UInt256.MaxValue;
+
+        // Assert
+        Assert.Equal(UInt256.One, Product);
+    }
+
+    [Fact(DisplayName = "Increment And Decrement Wrap At The Ends Of The Range.")]
+    public void IncrementDecrementWrap()
+    {
+        // Arrange
+        var Top = UInt256.MaxValue;
+
+        var Bottom = UInt256.Zero;
+
+        // Act
+        Top++;
+
+        Bottom--;
+
+        // Assert
+        Assert.Equal(UInt256.Zero, Top);
+
+        Assert.Equal(UInt256.MaxValue, Bottom);
+    }
+
+    [Theory(DisplayName = "Negate Is The Two's Complement.")]
+    [MemberData(nameof(Edges))]
+    public void NegateTwosComplement(string Value)
+    {
+        // Arrange
+        var Expected = Wrap(-Number(Value));
+
+        // Act
+        var Named = UInt256.Negate(Word(Value));
+
+        var Operator = -Word(Value);
+
+        // Assert
+        Assert.Equal(Expected, Named.ToBigInteger());
+
+        Assert.Equal(Expected, Operator.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Divide And Mod Follow The EVM, With Zero For A Zero Divisor.")]
+    [MemberData(nameof(EdgePairs))]
+    public void DivideMod(string Left, string Right)
+    {
+        // Arrange
+        var Divisor = Number(Right);
+
+        var ExpectedQuotient = Divisor.IsZero
+            ? BigInteger.Zero
+            : Number(Left) / Divisor;
+
+        var ExpectedRemainder = Divisor.IsZero
+            ? BigInteger.Zero
+            : Number(Left) % Divisor;
+
+        // Act
+        var Quotient = UInt256.Divide(Word(Left), Word(Right));
+
+        var Remainder = UInt256.Mod(Word(Left), Word(Right));
+
+        // Assert
+        Assert.Equal(ExpectedQuotient, Quotient.ToBigInteger());
+
+        Assert.Equal(ExpectedRemainder, Remainder.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Division Operators Match Divide And Mod For A Non-Zero Divisor.")]
+    [MemberData(nameof(EdgePairsWithDivisor))]
+    public void DivisionOperators(string Left, string Right)
+    {
+        // Arrange
+        var Divisor = Number(Right);
+
+        // Act
+        var Quotient = Word(Left) / Word(Right);
+
+        var Remainder = Word(Left) % Word(Right);
+
+        var (PairQuotient, PairRemainder) = UInt256.DivRem(Word(Left), Word(Right));
+
+        // Assert
+        Assert.Equal(Number(Left) / Divisor, Quotient.ToBigInteger());
+
+        Assert.Equal(Number(Left) % Divisor, Remainder.ToBigInteger());
+
+        Assert.Equal(Quotient, PairQuotient);
+
+        Assert.Equal(Remainder, PairRemainder);
+    }
+
+    [Theory(DisplayName = "Division Operators Throw On A Zero Divisor.")]
+    [MemberData(nameof(Edges))]
+    public void DivisionOperatorsThrow(string Value)
+    {
+        // Arrange
+        var Dividend = Word(Value);
+
+        // Assert
+        Assert.Throws<DivideByZeroException>(() => Dividend / UInt256.Zero);
+
+        Assert.Throws<DivideByZeroException>(() => Dividend % UInt256.Zero);
+
+        Assert.Throws<DivideByZeroException>(() => UInt256.DivRem(Dividend, UInt256.Zero));
+    }
+
+    [Theory(DisplayName = "Division Corrects An Overestimated Quotient Digit.")]
+    [InlineData("800000000000000000000003", "200000000000000000000001")]
+    [InlineData("80000000fffffffe00000000", "80000000ffffffff")]
+    [InlineData("7fff000080000000000000000000", "80000000000000000001")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffff00000000000000000000000000000001")]
+    [InlineData("fffffffffffffffffffffffffffffffe00000000000000000000000000000000", "80000000000000000000000000000000ffffffffffffffffffffffffffffffff")]
+    public void DivideAddBack(string Left, string Right)
+    {
+        // Arrange: operands from Hacker's Delight (divmnu) and Knuth 4.3.1 that force the
+        // quotient-digit correction loop and the add-back step of long division.
+        var Dividend = Number(Left);
+
+        var Divisor = Number(Right);
+
+        // Act
+        var Quotient = UInt256.Divide(Word(Left), Word(Right));
+
+        var Remainder = UInt256.Mod(Word(Left), Word(Right));
+
+        // Assert
+        Assert.Equal(Dividend / Divisor, Quotient.ToBigInteger());
+
+        Assert.Equal(Dividend % Divisor, Remainder.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Exp Is Wrapping Square And Multiply.")]
+    [MemberData(nameof(EdgePairs))]
+    public void ExpWraps(string Base, string Exponent)
+    {
+        // Arrange
+        var Expected = BigInteger.ModPow(Number(Base), Number(Exponent), Modulus);
+
+        // Act
+        var Power = UInt256.Exp(Word(Base), Word(Exponent));
+
+        // Assert
+        Assert.Equal(Expected, Power.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "Exp Matches Hand-Computed Powers.")]
+    [InlineData("0", "0", "1")]
+    [InlineData("0", "5", "0")]
+    [InlineData("3", "5", "f3")]
+    [InlineData("a", "12", "de0b6b3a7640000")]
+    [InlineData("2", "ff", "8000000000000000000000000000000000000000000000000000000000000000")]
+    [InlineData("2", "100", "0")]
+    public void ExpKnownAnswers(string Base, string Exponent, string Expected)
+    {
+        // Act: the fourth row is 10^18, the number of wei in one ether.
+        var Power = UInt256.Exp(Word(Base), Word(Exponent));
+
+        // Assert
+        Assert.Equal(Word(Expected), Power);
+    }
+
+    [Theory(DisplayName = "AddMod Reduces The Full 257-Bit Sum.")]
+    [MemberData(nameof(EdgeTriples))]
+    public void AddModFullWidth(string Left, string Right, string Modulo)
+    {
+        // Arrange
+        var Divisor = Number(Modulo);
+
+        var Expected = Divisor.IsZero
+            ? BigInteger.Zero
+            : (Number(Left) + Number(Right)) % Divisor;
+
+        // Act
+        var Result = UInt256.AddMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "MulMod Reduces The Full 512-Bit Product.")]
+    [MemberData(nameof(EdgeTriples))]
+    public void MulModFullWidth(string Left, string Right, string Modulo)
+    {
+        // Arrange
+        var Divisor = Number(Modulo);
+
+        var Expected = Divisor.IsZero
+            ? BigInteger.Zero
+            : Number(Left) * Number(Right) % Divisor;
+
+        // Act
+        var Result = UInt256.MulMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "AddMod Does Not Wrap The Sum Before Reducing.")]
+    public void AddModNoWrap()
+    {
+        // Arrange: (2^256 - 1) + 1 = 2^256, and 2^256 mod 7 = 2. A wrapped sum would give 0.
+        var Seven = new UInt256(7);
+
+        // Act
+        var Result = UInt256.AddMod(UInt256.MaxValue, UInt256.One, Seven);
+
+        // Assert
+        Assert.Equal(new UInt256(2), Result);
+    }
+
+    [Fact(DisplayName = "MulMod Does Not Wrap The Product Before Reducing.")]
+    public void MulModNoWrap()
+    {
+        // Arrange: 2^256 - 1 = 3 (mod 12), so its square is 9 (mod 12). A wrapped product,
+        // which is 1, would give 1.
+        var Twelve = new UInt256(12);
+
+        // Act
+        var Result = UInt256.MulMod(UInt256.MaxValue, UInt256.MaxValue, Twelve);
+
+        // Assert
+        Assert.Equal(new UInt256(9), Result);
+    }
+
+    [Fact(DisplayName = "MulMod Squares The secp256k1 Generator X Coordinate Modulo The Field Prime.")]
+    public void MulModSecp256k1()
+    {
+        // Arrange: the secp256k1 field prime and generator x coordinate (SEC 2, section 2.4.1).
+        const string Prime = "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f";
+
+        const string GeneratorX = "79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798";
+
+        var Expected = Number(GeneratorX) * Number(GeneratorX) % Number(Prime);
+
+        // Act
+        var Result = UInt256.MulMod(Word(GeneratorX), Word(GeneratorX), Word(Prime));
+
+        // Assert
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+}
