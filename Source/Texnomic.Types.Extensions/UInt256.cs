@@ -75,14 +75,15 @@ public readonly partial struct UInt256
 
     /// <summary>Creates a value from an unsigned 128-bit integer.</summary>
     /// <param name="Value">The value to widen.</param>
-    public UInt256(UInt128 Value) : this((ulong)Value, (ulong)(Value >> 64), 0, 0)
+    public UInt256(UInt128 Value) : this(unchecked((ulong)Value), unchecked((ulong)(Value >> 64)), 0, 0)
     {
     }
 
     /// <summary>Creates a value from its upper and lower 128-bit halves.</summary>
     /// <param name="Upper">Bits 128 to 255.</param>
     /// <param name="Lower">Bits 0 to 127.</param>
-    public UInt256(UInt128 Upper, UInt128 Lower) : this((ulong)Lower, (ulong)(Lower >> 64), (ulong)Upper, (ulong)(Upper >> 64))
+    public UInt256(UInt128 Upper, UInt128 Lower)
+        : this(unchecked((ulong)Lower), unchecked((ulong)(Lower >> 64)), unchecked((ulong)Upper), unchecked((ulong)(Upper >> 64)))
     {
     }
 
@@ -280,21 +281,24 @@ public readonly partial struct UInt256
 
     private void CopyWordsTo(Span<uint> Destination)
     {
-        Destination[0] = (uint)Limb0;
+        unchecked
+        {
+            Destination[0] = (uint)Limb0;
 
-        Destination[1] = (uint)(Limb0 >> 32);
+            Destination[1] = (uint)(Limb0 >> 32);
 
-        Destination[2] = (uint)Limb1;
+            Destination[2] = (uint)Limb1;
 
-        Destination[3] = (uint)(Limb1 >> 32);
+            Destination[3] = (uint)(Limb1 >> 32);
 
-        Destination[4] = (uint)Limb2;
+            Destination[4] = (uint)Limb2;
 
-        Destination[5] = (uint)(Limb2 >> 32);
+            Destination[5] = (uint)(Limb2 >> 32);
 
-        Destination[6] = (uint)Limb3;
+            Destination[6] = (uint)Limb3;
 
-        Destination[7] = (uint)(Limb3 >> 32);
+            Destination[7] = (uint)(Limb3 >> 32);
+        }
     }
 
     private static UInt256 FromWords(ReadOnlySpan<uint> Words)
