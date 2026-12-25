@@ -53,9 +53,9 @@ public sealed partial class UInt256Tests
         var Expected = Wrap(Number(Value) << Shift);
 
         // Act
-        var FromInt = UInt256.ShiftLeft(Word(Value), Shift);
+        var FromInt = UInt256.ShiftLeft(Shift, Word(Value));
 
-        var FromWord = UInt256.ShiftLeft(Word(Value), new UInt256((ulong)Shift));
+        var FromWord = UInt256.ShiftLeft(new UInt256((ulong)Shift), Word(Value));
 
         // Assert
         Assert.Equal(Expected, FromInt.ToBigInteger());
@@ -71,9 +71,9 @@ public sealed partial class UInt256Tests
         var Expected = Number(Value) >> Shift;
 
         // Act
-        var FromInt = UInt256.ShiftRight(Word(Value), Shift);
+        var FromInt = UInt256.ShiftRight(Shift, Word(Value));
 
-        var FromWord = UInt256.ShiftRight(Word(Value), new UInt256((ulong)Shift));
+        var FromWord = UInt256.ShiftRight(new UInt256((ulong)Shift), Word(Value));
 
         // Assert
         Assert.Equal(Expected, FromInt.ToBigInteger());
@@ -90,14 +90,39 @@ public sealed partial class UInt256Tests
         var Expected = Wrap(Signed(Number(Value)) >> Shift);
 
         // Act
-        var FromInt = UInt256.ShiftRightArithmetic(Word(Value), Shift);
+        var FromInt = UInt256.ShiftRightArithmetic(Shift, Word(Value));
 
-        var FromWord = UInt256.ShiftRightArithmetic(Word(Value), new UInt256((ulong)Shift));
+        var FromWord = UInt256.ShiftRightArithmetic(new UInt256((ulong)Shift), Word(Value));
 
         // Assert
         Assert.Equal(Expected, FromInt.ToBigInteger());
 
         Assert.Equal(Expected, FromWord.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "Named Shifts Take The Shift Count First, In EVM Stack Order.")]
+    public void ShiftArgumentOrder()
+    {
+        // Arrange: 1 shifted left by 4 is 16, while 4 shifted left by 1 is 8, so a swapped
+        // pair of words gives a different answer.
+        var Four = new UInt256(4);
+
+        var Sixteen = new UInt256(16);
+
+        var MinusSixteen = Negative(16);
+
+        // Assert
+        Assert.Equal(Sixteen, UInt256.ShiftLeft(Four, UInt256.One));
+
+        Assert.Equal(UInt256.One, UInt256.ShiftRight(Four, Sixteen));
+
+        Assert.Equal(Negative(1), UInt256.ShiftRightArithmetic(Four, MinusSixteen));
+
+        Assert.Equal(Sixteen, UInt256.ShiftLeft(4, UInt256.One));
+
+        Assert.Equal(UInt256.One, UInt256.ShiftRight(4, Sixteen));
+
+        Assert.Equal(Negative(1), UInt256.ShiftRightArithmetic(4, MinusSixteen));
     }
 
     [Fact(DisplayName = "Shifts By 256 Or More Saturate As The EVM Requires.")]
@@ -111,21 +136,21 @@ public sealed partial class UInt256Tests
         var Huge = Word(SignBit);
 
         // Assert
-        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(MinusOne, 256));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(256, MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(MinusOne, 256));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(256, MinusOne));
 
-        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(MinusOne, 256));
+        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(256, MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(Positive, 256));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(256, Positive));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(MinusOne, Huge));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(Huge, MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(MinusOne, Huge));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(Huge, MinusOne));
 
-        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(MinusOne, Huge));
+        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(Huge, MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(Positive, Huge));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(Huge, Positive));
     }
 
     [Fact(DisplayName = "ShiftRightArithmetic By 255 Leaves Only The Sign.")]
@@ -137,9 +162,9 @@ public sealed partial class UInt256Tests
         var Largest = Word(SignBit - 1);
 
         // Act
-        var Negative = UInt256.ShiftRightArithmetic(Smallest, 255);
+        var Negative = UInt256.ShiftRightArithmetic(255, Smallest);
 
-        var Positive = UInt256.ShiftRightArithmetic(Largest, 255);
+        var Positive = UInt256.ShiftRightArithmetic(255, Largest);
 
         // Assert
         Assert.Equal(UInt256.MaxValue, Negative);
@@ -153,11 +178,11 @@ public sealed partial class UInt256Tests
     public void ShiftNegativeCount(int Shift)
     {
         // Assert
-        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftLeft(UInt256.One, Shift));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftLeft(Shift, UInt256.One));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRight(UInt256.One, Shift));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRight(Shift, UInt256.One));
 
-        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRightArithmetic(UInt256.One, Shift));
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRightArithmetic(Shift, UInt256.One));
     }
 
     [Theory(DisplayName = "Shift Operators Mask The Count To Eight Bits Like Other .NET Integers.")]
@@ -188,7 +213,7 @@ public sealed partial class UInt256Tests
         // Act
         var Operator = UInt256.One << 256;
 
-        var Evm = UInt256.ShiftLeft(UInt256.One, 256);
+        var Evm = UInt256.ShiftLeft(256, UInt256.One);
 
         // Assert
         Assert.Equal(UInt256.One, Operator);
