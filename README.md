@@ -103,7 +103,7 @@ var Sar = UInt256.ShiftRightArithmetic(Count, Value.AsUnsigned()).AsSigned();   
 
 The two types do not mix: `Signed + Unsigned` does not compile. Every explicit cast out of `Int256` (to `UInt256`, to `long`, `int`, `ulong`, `decimal` and the rest) checks the value in any context and throws `OverflowException` when it does not fit, as casts from `BigInteger` do. `AsUnsigned()` and `AsSigned()` reinterpret the bits; `ToInt32()`, `ToInt64()` and `ToInt128()` keep the low bits. `UInt256` follows the same rule: its casts check the value, and `ToUInt64()` and `ToUInt128()` keep the low bits. A cast in from `double`, `float` or `decimal`, to either type, drops the fraction and throws for NaN, infinity or a value out of range.
 
-Text is formatted and parsed with the invariant culture unless a provider is passed; this now holds for `UInt256` too. `ToString()` is decimal with a leading minus, not hex, because hex text of a negative number has no single reading. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `HexInt256JsonConverter` reads and writes the full `0x` word. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
+Text is formatted and parsed with the invariant culture unless a provider is passed; this now holds for `UInt256` too. `ToString()` is decimal with a leading minus, not hex, because hex text of a negative number has no single reading. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `DecimalInt256JsonConverter` reads and writes a decimal string such as `"-5"`. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
 
 ### Fixed-width hex (preserves leading zeros)
 
@@ -126,7 +126,7 @@ var Options = new JsonSerializerOptions
     Converters =
     {
         new HexUInt256JsonConverter(),
-        new HexInt256JsonConverter(),
+        new DecimalInt256JsonConverter(),
         new HexBigIntegerJsonConverter(),
         new HexByteArrayJsonConverter(),
     },
@@ -222,7 +222,7 @@ public static MyDto Read(ref Utf8JsonReader Reader)
 | [`Utf8JsonReaderExtensions.cs`](Source/Texnomic.Types.Extensions/Utf8JsonReaderExtensions.cs) | `Utf8JsonReader` | Hex-token decoders, `GetStringOptimized` (`StringPool.Shared`) |
 | [`Json/HexBigIntegerJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexBigIntegerJsonConverter.cs) | `BigInteger` | `JsonConverter<BigInteger>` — `0x`-prefixed lowercase hex |
 | [`Json/HexUInt256JsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexUInt256JsonConverter.cs) | `UInt256` | `JsonConverter<UInt256>` — JSON-RPC quantity (`0x`, lowercase, no leading zeros) |
-| [`Json/HexInt256JsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexInt256JsonConverter.cs) | `Int256` | `JsonConverter<Int256>` — the full `0x` two's complement word, 64 digits |
+| [`Json/DecimalInt256JsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/DecimalInt256JsonConverter.cs) | `Int256` | `JsonConverter<Int256>` — a decimal string with a leading minus when negative |
 | [`Json/HexByteArrayJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexByteArrayJsonConverter.cs) | `byte[]` | `JsonConverter<byte[]>` — `0x`-prefixed lowercase hex |
 
 ## Dependencies
