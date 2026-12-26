@@ -6,7 +6,21 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+The next version is intended to be **2.0.0**, because of the breaking changes below. The version property itself has not been changed yet.
+
+### Breaking
+- `ToUInt256` (on `byte[]`, `ReadOnlySpan<byte>`, `Span<byte>`), `ToUInt256Array`, `HexToUInt256` (on `string`, `ReadOnlySpan<char>`) and `Utf8JsonReader.GetHexUInt256` return `UInt256` instead of `BigInteger`. `UInt256` converts implicitly to `BigInteger`, so a caller typed as `BigInteger` still compiles; a caller using `var` now gets wrapping 256-bit arithmetic.
+- Those members reject what does not fit a word: more than 32 bytes or more than 64 hex digits throws `ArgumentException`. Use the new `ToBigInteger` for longer unsigned values.
+- `ToUInt256Array` throws `ArgumentException` when the length is not a multiple of 32 bytes. It used to drop a trailing partial word silently.
+- `TakeWord(Index)` takes a **word index**, as `SkipWord(Count)` takes a word count: `TakeWord(1)` is bytes 32 to 63. It used to take a byte offset, so `TakeWord(1)` was bytes 1 to 32. A caller that passed a byte offset must divide it by 32, or use `Skip(Offset).TakeWord()`. `TakeWord()` with no argument is unchanged.
+- `BigInteger.AsHex` writes zero as `0x0` (or `0` without the prefix). It used to write an empty digit string, `0x`.
+- `HexToUInt256` and `GetHexUInt256` throw `FormatException` on a character that is not a hex digit, and no longer go through `HexToBytes`.
+
 ### Added
+- `ToBigInteger` on `byte[]`, `ReadOnlySpan<byte>` and `Span<byte>`: an unsigned integer of any length. The `BigDecimal` helpers and `HexBigIntegerJsonConverter` use it and stay unbounded.
+- `UInt256.MulDiv` and `UInt256.MulDivRoundingUp`: `Left * Right / Denominator` on the full 512-bit product. They throw `DivideByZeroException` on a zero denominator and `OverflowException` when the quotient does not fit.
+- `HexUInt256JsonConverter`: reads and writes `UInt256` as a JSON-RPC quantity.
+- `docs/decisions/0002-uint256-helpers.md`.
 - `UInt256`: a `readonly struct` of four `ulong` limbs for the Ethereum Virtual Machine word. No arithmetic member allocates.
   - Implements `IBinaryInteger<UInt256>`, `IUnsignedNumber<UInt256>` and `IMinMaxValue<UInt256>`. Operators keep their .NET meaning: `+`, `-`, `*` wrap modulo 2^256 and throw `OverflowException` in a `checked` context, `/` and `%` throw on a zero divisor, shift operators use the count modulo 256.
   - EVM opcode semantics as named methods: `Add`, `Subtract`, `Multiply`, `Divide` and `Mod` (zero divisor gives zero), `SignedDivide`, `SignedMod`, `AddMod`, `MulMod` (full-width intermediate), `Exp`, `SignExtend` (`int` index first), `ShiftLeft`, `ShiftRight`, `ShiftRightArithmetic` (`int` shift first, saturating at 256), `And`, `Or`, `Xor`, `Not`, `GetByte`, `SignedLessThan`, `SignedGreaterThan`, `IsZero`.
