@@ -1,0 +1,411 @@
+namespace Texnomic.Types.Extensions.Tests;
+
+public sealed partial class UInt256Tests
+{
+    [Theory(DisplayName = "Bytes Round-Trip As Exactly 32 Big-Endian Bytes.")]
+    [MemberData(nameof(Edges))]
+    public void BytesRoundTrip(string Value)
+    {
+        // Arrange
+        var Expected = new byte[32];
+
+        var Minimal = Number(Value).ToByteArray(isUnsigned: true, isBigEndian: true);
+
+        Minimal.CopyTo(Expected, 32 - Minimal.Length);
+
+        // Act
+        var Bytes = Word(Value).ToBytes();
+
+        var Back = new UInt256(Bytes);
+
+        // Assert
+        Assert.Equal(Expected, Bytes);
+
+        Assert.Equal(Word(Value), Back);
+    }
+
+    [Fact(DisplayName = "Short Input Is Left-Padded With Zeros.")]
+    public void ShortBytesPadded()
+    {
+        // Arrange
+        byte[] Bytes = [0x01, 0x02];
+
+        // Act
+        var Value = new UInt256(Bytes);
+
+        // Assert
+        Assert.Equal(new UInt256(0x0102), Value);
+    }
+
+    [Fact(DisplayName = "Empty Input Is Zero.")]
+    public void EmptyBytesZero()
+    {
+        // Act
+        var Value = new UInt256(ReadOnlySpan<byte>.Empty);
+
+        // Assert
+        Assert.Equal(UInt256.Zero, Value);
+    }
+
+    [Fact(DisplayName = "A Transaction Hash Keeps Every Byte In Place.")]
+    public void TransactionHashBytes()
+    {
+        // Arrange: the hash of the first Ethereum transaction, in block 46147.
+        var Hash = Convert.FromHexString("5c504ed432cb51138bcf09aa5e8a410dd4a1e204ef84bfed1be16dfba1b22060");
+
+        // Act
+        var Value = new UInt256(Hash);
+
+        // Assert
+        Assert.Equal(Hash, Value.ToBytes());
+
+        Assert.Equal(0x5c, Value.GetByte(0));
+
+        Assert.Equal(0x60, Value.GetByte(31));
+    }
+
+    [Fact(DisplayName = "Input Longer Than 32 Bytes Is Rejected.")]
+    public void LongBytesRejected()
+    {
+        // Arrange
+        var Bytes = new byte[33];
+
+        // Assert
+        Assert.Throws<ArgumentException>(() => new UInt256(Bytes));
+    }
+
+    [Fact(DisplayName = "TryWriteBytes Writes 32 Bytes And Leaves The Rest Of The Buffer Alone.")]
+    public void TryWriteBytesExact()
+    {
+        // Arrange
+        Span<byte> Destination = stackalloc byte[34];
+
+        Destination.Fill(0xaa);
+
+        // Act
+        var Written = new UInt256(0x0102).TryWriteBytes(Destination, out var BytesWritten);
+
+        // Assert
+        Assert.True(Written);
+
+        Assert.Equal(32, BytesWritten);
+
+        Assert.Equal(0, Destination[..30].IndexOfAnyExcept((byte)0) + 1);
+
+        Assert.Equal(0x01, Destination[30]);
+
+        Assert.Equal(0x02, Destination[31]);
+
+        Assert.Equal(0xaa, Destination[32]);
+
+        Assert.Equal(0xaa, Destination[33]);
+    }
+
+    [Fact(DisplayName = "TryWriteBytes Fails On A Buffer Shorter Than 32 Bytes.")]
+    public void TryWriteBytesTooSmall()
+    {
+        // Arrange
+        Span<byte> Destination = stackalloc byte[31];
+
+        // Act
+        var Written = UInt256.MaxValue.TryWriteBytes(Destination, out var BytesWritten);
+
+        // Assert
+        Assert.False(Written);
+
+        Assert.Equal(0, BytesWritten);
+
+        Assert.Equal(-1, Destination.IndexOfAnyExcept((byte)0));
+    }
+
+    [Theory(DisplayName = "Little-Endian Bytes Round-Trip.")]
+    [MemberData(nameof(Edges))]
+    public void LittleEndianRoundTrip(string Value)
+    {
+        // Arrange
+        var Expected = Word(Value).ToBytes();
+
+        Array.Reverse(Expected);
+
+        var Destination = new byte[32];
+
+        // Act
+        var Written = Word(Value).TryWriteLittleEndian(Destination, out var BytesWritten);
+
+        var Read = UInt256.TryReadLittleEndian(Destination, isUnsigned: true, out var Back);
+
+        // Assert
+        Assert.True(Written);
+
+        Assert.Equal(32, BytesWritten);
+
+        Assert.Equal(Expected, Destination);
+
+        Assert.True(Read);
+
+        Assert.Equal(Word(Value), Back);
+    }
+
+    [Fact(DisplayName = "TryReadBigEndian Accepts Longer Input Only When The Extra Bytes Are Zero.")]
+    public void TryReadBigEndianLong()
+    {
+        // Arrange
+        var Padded = new byte[40];
+
+        Padded[39] = 0x2a;
+
+        var Overflowing = new byte[33];
+
+        Overflowing[0] = 0x01;
+
+        // Act
+        var PaddedRead = UInt256.TryReadBigEndian(Padded, isUnsigned: true, out var Value);
+
+        var OverflowingRead = UInt256.TryReadBigEndian(Overflowing, isUnsigned: true, out _);
+
+        // Assert
+        Assert.True(PaddedRead);
+
+        Assert.Equal(new UInt256(0x2a), Value);
+
+        Assert.False(OverflowingRead);
+    }
+
+    [Fact(DisplayName = "TryRead Rejects A Negative Signed Input.")]
+    public void TryReadNegative()
+    {
+        // Arrange: 0xff is 255 unsigned and -1 signed, in either byte order.
+        byte[] Bytes = [0xff];
+
+        // Assert
+        Assert.True(UInt256.TryReadBigEndian(Bytes, isUnsigned: true, out var Unsigned));
+
+        Assert.Equal(new UInt256(255), Unsigned);
+
+        Assert.False(UInt256.TryReadBigEndian(Bytes, isUnsigned: false, out _));
+
+        Assert.False(UInt256.TryReadLittleEndian(Bytes, isUnsigned: false, out _));
+    }
+
+    [Theory(DisplayName = "BigInteger Round-Trips Without Loss.")]
+    [MemberData(nameof(Edges))]
+    public void BigIntegerRoundTrip(string Value)
+    {
+        // Arrange
+        var Expected = Number(Value);
+
+        // Act
+        var Converted = UInt256.FromBigInteger(Expected);
+
+        BigInteger Implicit = Converted;
+
+        var Explicit = (UInt256)Expected;
+
+        // Assert
+        Assert.Equal(Expected, Converted.ToBigInteger());
+
+        Assert.Equal(Expected, Implicit);
+
+        Assert.Equal(Converted, Explicit);
+    }
+
+    [Fact(DisplayName = "FromBigInteger Rejects Negative And Oversized Values.")]
+    public void BigIntegerOutOfRange()
+    {
+        // Assert
+        Assert.Throws<OverflowException>(() => UInt256.FromBigInteger(BigInteger.MinusOne));
+
+        Assert.Throws<OverflowException>(() => UInt256.FromBigInteger(Modulus));
+
+        Assert.Throws<OverflowException>(() => (UInt256)Modulus);
+    }
+
+    [Fact(DisplayName = "Integer Conversions Widen Exactly And Narrow By Truncation.")]
+    public void IntegerConversions()
+    {
+        // Arrange
+        var Wide = (UInt128.One << 100) + 5;
+
+        var Value = Word(Modulus - 1);
+
+        // Act
+        UInt256 FromUInt64 = ulong.MaxValue;
+
+        UInt256 FromUInt128 = Wide;
+
+        // Assert
+        Assert.Equal(new BigInteger(ulong.MaxValue), FromUInt64.ToBigInteger());
+
+        Assert.Equal((BigInteger)Wide, FromUInt128.ToBigInteger());
+
+        Assert.Equal(FromUInt64, UInt256.FromUInt64(ulong.MaxValue));
+
+        Assert.Equal(FromUInt128, UInt256.FromUInt128(Wide));
+
+        Assert.Equal(ulong.MaxValue, (ulong)Value);
+
+        Assert.Equal(UInt128.MaxValue, (UInt128)Value);
+
+        Assert.Equal(5UL, FromUInt128.ToUInt64());
+
+        Assert.Equal(Wide, FromUInt128.ToUInt128());
+    }
+
+    [Fact(DisplayName = "Limb And Half Constructors Place Bits Least Significant First.")]
+    public void LimbConstructors()
+    {
+        // Arrange
+        var Expected = (new BigInteger(4) << 192) + (new BigInteger(3) << 128) + (new BigInteger(2) << 64) + 1;
+
+        // Act
+        var FromLimbs = new UInt256(1, 2, 3, 4);
+
+        var FromHalves = new UInt256(Upper: (new UInt128(4, 3)), Lower: new UInt128(2, 1));
+
+        // Assert
+        Assert.Equal(Expected, FromLimbs.ToBigInteger());
+
+        Assert.Equal(FromLimbs, FromHalves);
+    }
+
+    [Fact(DisplayName = "Constants Hold Their Documented Values.")]
+    public void Constants()
+    {
+        // Assert
+        Assert.Equal(BigInteger.Zero, UInt256.Zero.ToBigInteger());
+
+        Assert.Equal(BigInteger.One, UInt256.One.ToBigInteger());
+
+        Assert.Equal(Modulus - 1, UInt256.MaxValue.ToBigInteger());
+
+        Assert.Equal(BigInteger.Zero, UInt256.MinValue.ToBigInteger());
+
+        Assert.Equal(32, UInt256.Size);
+    }
+
+    [Fact(DisplayName = "Checked Narrowing Throws Where Unchecked Narrowing Truncates.")]
+    public void CheckedNarrowing()
+    {
+        // Arrange
+        var BeyondUInt64 = Word(BigInteger.One << 64);
+
+        var BeyondUInt128 = Word(BigInteger.One << 128);
+
+        var Fits = new UInt256(ulong.MaxValue);
+
+        // Assert
+        Assert.Throws<OverflowException>(() => checked((ulong)BeyondUInt64));
+
+        Assert.Throws<OverflowException>(() => checked((UInt128)BeyondUInt128));
+
+        Assert.Equal(0UL, unchecked((ulong)BeyondUInt64));
+
+        Assert.Equal(UInt128.Zero, unchecked((UInt128)BeyondUInt128));
+
+        Assert.Equal(ulong.MaxValue, checked((ulong)Fits));
+
+        Assert.Equal(UInt128.One << 64, checked((UInt128)BeyondUInt64));
+    }
+
+    [Fact(DisplayName = "TryReadLittleEndian Accepts Longer Input Only When The Extra Bytes Are Zero.")]
+    public void TryReadLittleEndianLong()
+    {
+        // Arrange: in little-endian order the extra bytes are the ones after the first 32.
+        var Padded = new byte[40];
+
+        Padded[0] = 0x2a;
+
+        Padded[31] = 0x80;
+
+        var Overflowing = new byte[33];
+
+        Overflowing[32] = 0x01;
+
+        // Act
+        var PaddedRead = UInt256.TryReadLittleEndian(Padded, isUnsigned: true, out var Value);
+
+        var SignedRead = UInt256.TryReadLittleEndian(Padded, isUnsigned: false, out var SignedValue);
+
+        var OverflowingRead = UInt256.TryReadLittleEndian(Overflowing, isUnsigned: true, out var Rejected);
+
+        // Assert
+        Assert.True(PaddedRead);
+
+        Assert.Equal(Word(SignBit + 0x2a), Value);
+
+        Assert.True(SignedRead);
+
+        Assert.Equal(Value, SignedValue);
+
+        Assert.False(OverflowingRead);
+
+        Assert.Equal(UInt256.Zero, Rejected);
+    }
+
+    [Fact(DisplayName = "TryReadBigEndian Reads A Positive Signed Input Longer Than 32 Bytes.")]
+    public void TryReadBigEndianLongSigned()
+    {
+        // Arrange: 33 bytes whose leading byte is zero, so the 256-bit value with its top bit
+        // set is positive as a signed number.
+        var Bytes = new byte[33];
+
+        Bytes[1] = 0x80;
+
+        Bytes[32] = 0x01;
+
+        // Act
+        var Read = UInt256.TryReadBigEndian(Bytes, isUnsigned: false, out var Value);
+
+        // Assert
+        Assert.True(Read);
+
+        Assert.Equal(Word(SignBit + 1), Value);
+    }
+
+    [Fact(DisplayName = "The Struct Is Exactly 32 Bytes.")]
+    public void StructSize()
+    {
+        // Assert: four 64-bit limbs and nothing else, so arrays and spans of words are dense.
+        Assert.Equal(32, Unsafe.SizeOf<UInt256>());
+    }
+
+    [Theory(DisplayName = "ToInt32Saturating Keeps Values That Fit And Gives The Largest Int For The Rest.")]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("ff", 255)]
+    [InlineData("100", 256)]
+    [InlineData("7ffffffe", int.MaxValue - 1)]
+    [InlineData("7fffffff", int.MaxValue)]
+    [InlineData("80000000", int.MaxValue)]
+    [InlineData("ffffffff", int.MaxValue)]
+    [InlineData("100000000", int.MaxValue)]
+    [InlineData("ffffffffffffffff", int.MaxValue)]
+    [InlineData("10000000000000000", int.MaxValue)]
+    [InlineData("10000000000000001", int.MaxValue)]
+    [InlineData("100000000000000000000000000000000", int.MaxValue)]
+    [InlineData("1000000000000000000000000000000000000000000000000", int.MaxValue)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", int.MaxValue)]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", int.MaxValue)]
+    public void ToInt32SaturatingBoundaries(string Value, int Expected)
+    {
+        // Act
+        var Converted = Word(Value).ToInt32Saturating();
+
+        // Assert
+        Assert.Equal(Expected, Converted);
+    }
+
+    [Theory(DisplayName = "ToInt32Saturating Is Never Negative And Never Below The Value.")]
+    [MemberData(nameof(Edges))]
+    public void ToInt32SaturatingBounds(string Value)
+    {
+        // Arrange
+        var Expected = BigInteger.Min(Number(Value), int.MaxValue);
+
+        // Act
+        var Converted = Word(Value).ToInt32Saturating();
+
+        // Assert
+        Assert.Equal(Expected, new BigInteger(Converted));
+    }
+}
