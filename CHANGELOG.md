@@ -15,20 +15,20 @@ The next version is intended to be **2.0.0**, because of the breaking changes be
   - **`(ulong)` keeps the low 64 bits** in unchecked code, where `BigInteger` threw `OverflowException`. Use `checked((ulong)Value)` or `TryToUInt64`. `(int)` and `(long)` no longer compile; use `TryToInt32` or `TryToInt64`.
   - **`.ToBytes()` is always 32 bytes**, where `BigInteger.ToBytes()` was the minimal length.
   - `.AsHex()` and `.AsPaddedHex()` still compile and give the same text, through new members on `UInt256`.
-  - An `int` or `long` variable no longer mixes with the result in arithmetic or comparison (`Value + Count` does not compile); convert it with `(UInt256)Count`, which rejects a negative value.
+  - An `int` or `long` variable no longer mixes with the result in arithmetic or comparison (`Value + Count` does not compile); convert it with `UInt256.FromInt64(Count)`, which rejects a negative value.
 - Those members reject what does not fit a word: more than 32 bytes or more than 64 hex digits throws `ArgumentException`. Use the new `ToBigInteger` for longer unsigned values.
 - `ToUInt256Array` throws `ArgumentException` when the length is not a multiple of 32 bytes. It used to drop a trailing partial word silently.
 - `TakeWord(Index)` takes a **word index**, as `SkipWord(Count)` takes a word count: `TakeWord(1)` is bytes 32 to 63. It used to take a byte offset, so `TakeWord(1)` was bytes 1 to 32. A caller that passed a byte offset must divide it by 32, or use `Skip(Offset).TakeWord()`. `TakeWord()` with no argument is unchanged. This still compiles and reads from a different place.
-- `ToInt256`, `HexToInt256` and `GetHexInt256` read the input as a 256-bit two's complement word: the sign is bit 255, and shorter input is zero-extended. One byte `0xff` is 255; it was -1. More than 32 bytes throws `ArgumentException`. Results for 32-byte input are unchanged.
+- `ToInt256`, `HexToInt256` and `GetHexInt256` read the input as a 256-bit two's complement word: the sign is bit 255, and shorter input is zero-extended. One byte `0xff` is 255; it was -1. More than 32 bytes throws `ArgumentException`. Results for 32-byte input are unchanged. A negative value written by `BigInteger.ToBytes()` at less than 32 bytes no longer reads back negative; the rule is awaiting a ruling, see `docs/decisions/0002-uint256-helpers.md`.
 - `GetHexUInt256` requires a string or property-name token (`InvalidOperationException` otherwise) and the `0x` or `0X` prefix (`FormatException` otherwise). It used to take any token and drop its first two characters.
 - `BigInteger.AsHex` writes zero as `0x0`, and as `0` without the prefix. It used to write an empty digit string: `0x`, and the empty string without the prefix.
-- `HexToUInt256` throws `FormatException` on a character that is not a hex digit or on text shorter than the prefix, and no longer goes through `HexToBytes`.
+- `HexToUInt256` requires its first two characters to be `0x`, `0X` or `00` (the form `HexToBytes` leaves behind) and throws `FormatException` otherwise, or on a character that is not a hex digit. It used to drop the first two characters unseen, so `"1234"` read as `0x34`. It no longer goes through `HexToBytes`.
 
 ### Added
 - `ToBigInteger` on `byte[]`, `ReadOnlySpan<byte>` and `Span<byte>`: an unsigned integer of any length. The `BigDecimal` helpers and `HexBigIntegerJsonConverter` use it and stay unbounded.
 - `UInt256.MulDiv` and `UInt256.MulDivRoundingUp`: `Left * Right / Denominator` on the full 512-bit product. They throw `DivideByZeroException` on a zero denominator and `OverflowException` when the quotient does not fit.
 - `HexUInt256JsonConverter`: reads and writes `UInt256` as a JSON-RPC quantity. Every malformed or out-of-range value is a `JsonException`.
-- On `UInt256`: `AsHex` and `AsPaddedHex` (the same text as the `BigInteger` extensions); explicit conversions from `int` and `long` that reject a negative value, and `FromInt64`; `TryToInt32`, `TryToInt64` and `TryToUInt64`, which report a value that does not fit; `IsSignBitSet` and `ToSignedBigInteger`, the 256-bit two's complement reading.
+- On `UInt256`: `AsHex` and `AsPaddedHex` (the same text as the `BigInteger` extensions); `FromInt64`, which rejects a negative value; `TryToInt32`, `TryToInt64` and `TryToUInt64`, which report a value that does not fit; `IsSignBitSet` and `ToSignedBigInteger`, the 256-bit two's complement reading.
 - `docs/decisions/0002-uint256-helpers.md`.
 - `UInt256`: a `readonly struct` of four `ulong` limbs for the Ethereum Virtual Machine word. No arithmetic member allocates.
   - Implements `IBinaryInteger<UInt256>`, `IUnsignedNumber<UInt256>` and `IMinMaxValue<UInt256>`. Operators keep their .NET meaning: `+`, `-`, `*` wrap modulo 2^256 and throw `OverflowException` in a `checked` context, `/` and `%` throw on a zero divisor, shift operators use the count modulo 256.
