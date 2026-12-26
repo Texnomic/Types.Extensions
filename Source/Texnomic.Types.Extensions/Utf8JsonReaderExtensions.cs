@@ -132,11 +132,22 @@ public static class Utf8JsonReaderExtensions
         /// <summary>
         /// Reads the current token as a <c>0x</c>-prefixed hex string and decodes it to a byte array.
         /// </summary>
-        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        /// <remarks>
+        /// The token must be a string or a property name and must start with <c>0x</c> or
+        /// <c>0X</c>; a bare prefix is an empty array. The other hex readers of this class, and
+        /// the <c>BigInteger</c> and <c>byte[]</c> converters, read through this member and so
+        /// follow the same rule.
+        /// </remarks>
+        /// <exception cref="JsonException">
+        /// The token is not a string or a property name, the prefix is missing, or a character
+        /// after it is not a hexadecimal digit. The inner exception says which.
+        /// </exception>
         public byte[] GetHexBytes()
         {
             try
             {
+                RequireHexString(Reader);
+
                 return Reader.GetStringOptimized().HexToBytes();
             }
             catch (Exception Error) when (IsMalformed(Error))
@@ -172,6 +183,47 @@ public static class Utf8JsonReaderExtensions
 
     private static JsonException Malformed(string Kind, Exception Error)
         => new($"The JSON Value Is Not A {Kind}: {Error.Message}", Error);
+
+    /// <summary>
+    /// Checks that the current token is a string or a property name that starts with the
+    /// <c>0x</c> prefix, throwing the specific exception for each way it can fail.
+    /// </summary>
+    private static void RequireHexString(Utf8JsonReader Reader)
+    {
+        if (Reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
+            throw new InvalidOperationException($"A Hexadecimal Value Is Read From A String Token, Not From {Reader.TokenType}.");
+
+        if (HasHexPrefix(Reader) is false)
+            throw new FormatException("The Value Does Not Start With The 0x Prefix.");
+    }
+
+    /// <summary>
+    /// Looks at the token's own bytes, not at a pooled string: a pooled string may already have
+    /// been aligned in place by an earlier read, which overwrites its prefix. The bytes are the
+    /// raw ones, as these readers have always decoded them: a value written with JSON escape
+    /// sequences is not unescaped and is rejected.
+    /// </summary>
+    private static bool HasHexPrefix(Utf8JsonReader Reader)
+    {
+        Span<byte> Prefix = stackalloc byte[2];
+
+        if (Reader.HasValueSequence)
+        {
+            if (Reader.ValueSequence.Length < 2)
+                return false;
+
+            Reader.ValueSequence.Slice(0, 2).CopyTo(Prefix);
+        }
+        else
+        {
+            if (Reader.ValueSpan.Length < 2)
+                return false;
+
+            Reader.ValueSpan[..2].CopyTo(Prefix);
+        }
+
+        return Prefix[0] is (byte)'0' && Prefix[1] is (byte)'x' or (byte)'X';
+    }
 
     /// <summary>
     /// Parses the current string or property-name token as a <c>0x</c>-prefixed word, throwing

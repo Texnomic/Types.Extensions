@@ -103,8 +103,8 @@ public sealed class HexUInt256JsonConverterTests
 
     [Theory(DisplayName = "The BigInteger And Byte Array Converters Report A Malformed String As A JsonException.")]
     [InlineData("\"0xzz\"", typeof(FormatException))]
-    [InlineData("\"\"", typeof(ArgumentOutOfRangeException))]
-    [InlineData("\"0\"", typeof(IndexOutOfRangeException))]
+    [InlineData("\"\"", typeof(FormatException))]
+    [InlineData("\"0\"", typeof(FormatException))]
     public void OtherConvertersRejectMalformed(string Json, Type Cause)
     {
         // Arrange
