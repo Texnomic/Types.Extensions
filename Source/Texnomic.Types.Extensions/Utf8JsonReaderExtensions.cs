@@ -16,10 +16,54 @@ public static class Utf8JsonReaderExtensions
         /// <param name="Denominator">The denominator applied during conversion.</param>
         public BigDecimal GetHexBigDecimal(BigInteger Denominator) => Reader.GetHexBytes().ToBigInteger().ToBigDecimal(Denominator);
 
-        /// <summary>Reads the current token, a <c>0x</c>-prefixed hex string, as an unsigned 256-bit word.</summary>
+        /// <summary>
+        /// Reads the current token, a <c>0x</c>-prefixed hex string or property name, as an
+        /// unsigned 256-bit word.
+        /// </summary>
+        /// <remarks>
+        /// The token's UTF-8 bytes are parsed directly. No string is created and the shared
+        /// string pool is not used, so the result does not depend on what another reader has
+        /// done to a pooled string. The prefix is required and may be <c>0x</c> or <c>0X</c>;
+        /// a bare prefix is zero.
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">The token is not a string or a property name.</exception>
+        /// <exception cref="FormatException">The prefix is missing, or a character after it is not a hexadecimal digit.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        /// <exception cref="FormatException">A character after the prefix is not a hexadecimal digit.</exception>
-        public UInt256 GetHexUInt256() => Reader.GetStringOptimized().HexToUInt256();
+        public UInt256 GetHexUInt256()
+        {
+            if (Reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
+                throw new InvalidOperationException($"A {nameof(UInt256)} Is Read From A String Token, Not From {Reader.TokenType}.");
+
+            const int Longest = (UInt256.Size * 2) + 2;
+
+            Span<byte> Buffer = stackalloc byte[Longest];
+
+            var Length = Reader.HasValueSequence
+                ? Reader.ValueSequence.Length
+                : Reader.ValueSpan.Length;
+
+            if (Length > Longest)
+                throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits.");
+
+            if (Reader.HasValueSequence)
+                Reader.ValueSequence.CopyTo(Buffer);
+            else
+                Reader.ValueSpan.CopyTo(Buffer);
+
+            var Text = Buffer[..(int)Length];
+
+            if (Text.Length < 2 || Text[0] is not (byte)'0' || Text[1] is not ((byte)'x' or (byte)'X'))
+                throw new FormatException("The Value Does Not Start With The 0x Prefix.");
+
+            Span<char> Digits = stackalloc char[UInt256.Size * 2];
+
+            var Count = Text.Length - 2;
+
+            for (var Index = 0; Index < Count; Index++)
+                Digits[Index] = (char)Text[Index + 2];
+
+            return StringReadOnlySpanExtensions.ParseHexDigits(Digits[..Count]);
+        }
 
         /// <summary>Reads the current token as a signed 256-bit integer.</summary>
         public BigInteger GetHexInt256() => Reader.GetHexBytes().ToInt256();

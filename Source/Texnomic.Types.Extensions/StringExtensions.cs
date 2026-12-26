@@ -30,8 +30,8 @@ public static class StringExtensions
         public BigDecimal HexToBigDecimal() => Value.AsSpan().HexToBigDecimal();
 
         /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 256-bit word. The string is not modified.</summary>
+        /// <exception cref="FormatException">The text is shorter than the prefix, or a character after it is not a hexadecimal digit.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        /// <exception cref="FormatException">A character after the prefix is not a hexadecimal digit.</exception>
         public UInt256 HexToUInt256() => Value.AsSpan().HexToUInt256();
 
         /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into a signed 256-bit integer (two's-complement).</summary>

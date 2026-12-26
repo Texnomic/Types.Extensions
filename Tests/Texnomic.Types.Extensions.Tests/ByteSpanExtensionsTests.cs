@@ -1,0 +1,79 @@
+namespace Texnomic.Types.Extensions.Tests;
+
+public sealed class ByteSpanExtensionsTests
+{
+    [Fact(DisplayName = "ToUInt256 Decodes A 32-Byte Span As One Word.")]
+    public void ToUInt256Word()
+    {
+        // Arrange
+        Span<byte> Bytes = WordSamples.TransactionHashBytes;
+
+        // Act
+        UInt256 Value = Bytes.ToUInt256();
+
+        // Assert
+        Assert.Equal(WordSamples.TransactionHashNumber, Value.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "ToUInt256 Rejects A Span Longer Than 32 Bytes In Either Byte Order.")]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ToUInt256Long(bool IsBigEndian)
+    {
+        // Arrange
+        var Bytes = new byte[33];
+
+        // Assert
+        Assert.Throws<ArgumentException>(() => ((Span<byte>)Bytes).ToUInt256(IsBigEndian));
+    }
+
+    [Fact(DisplayName = "ToBigInteger Decodes An Unsigned Span Longer Than 32 Bytes.")]
+    public void ToBigIntegerLong()
+    {
+        // Arrange
+        Span<byte> Bytes = Enumerable.Repeat((byte)0xff, 40).ToArray();
+
+        // Assert
+        Assert.Equal((BigInteger.One << 320) - 1, Bytes.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "ToUInt256Array Decodes One Word Per 32 Bytes Of A Span.")]
+    public void ToUInt256ArrayWords()
+    {
+        // Arrange
+        Span<byte> Bytes = WordSamples.TwoWords;
+
+        // Act
+        UInt256[] Words = Bytes.ToUInt256Array();
+
+        // Assert
+        Assert.Equal(WordSamples.TwoWordsExpected, Words);
+    }
+
+    [Fact(DisplayName = "ToUInt256Array Rejects A Span With A Trailing Partial Word.")]
+    public void ToUInt256ArrayPartialWord()
+    {
+        // Arrange
+        var Bytes = new byte[33];
+
+        // Assert
+        Assert.Throws<ArgumentException>(() => ((Span<byte>)Bytes).ToUInt256Array());
+    }
+
+    [Fact(DisplayName = "TakeWord On A Span Takes A Word Index.")]
+    public void TakeWordIndex()
+    {
+        // Arrange: two words whose bytes are all 1 and all 2.
+        Span<byte> Data = Enumerable.Range(0, 64).Select(Index => (byte)((Index / 32) + 1)).ToArray();
+
+        // Act
+        var Second = Data.TakeWord(1).ToArray();
+
+        var Skipped = Data.SkipWord().TakeWord().ToArray();
+
+        // Assert
+        Assert.Equal(Enumerable.Repeat((byte)2, 32), Second);
+
+        Assert.Equal(Second, Skipped);
+    }
+}

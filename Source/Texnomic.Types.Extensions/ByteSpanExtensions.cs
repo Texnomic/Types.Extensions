@@ -9,32 +9,17 @@ public static class ByteSpanExtensionsExtensions
     {
         /// <summary>Decodes the span as a packed sequence of 32-byte words.</summary>
         /// <exception cref="ArgumentException">The length is not a multiple of 32 bytes.</exception>
-        public UInt256[] ToUInt256Array(bool IsBigEndian = true)
-        {
-            if (Bytes.Length % UInt256.Size is not 0)
-                throw new ArgumentException($"A Sequence Of Words Takes A Multiple Of {UInt256.Size} Bytes, Got {Bytes.Length}.");
-
-            var Length = Bytes.Length / 32;
-
-            var Result = new UInt256[Length];
-
-            for (var Count = 0; Count < Length; Count++)
-            {
-                Result[Count] = Bytes.SkipWord(Count).TakeWord().ToUInt256(IsBigEndian);
-            }
-
-            return Result;
-        }
+        public UInt256[] ToUInt256Array(bool IsBigEndian = true) => ((ReadOnlySpan<byte>)Bytes).ToUInt256Array(IsBigEndian);
 
         /// <summary>
         /// Returns the 32-byte word at word position <paramref name="Index"/>: bytes
         /// <c>Index * 32</c> to <c>Index * 32 + 31</c>. The index counts words, as
         /// <c>SkipWord</c> counts them; before version 2.0.0 it was a byte offset.
         /// </summary>
-        public Span<byte> TakeWord(int Index = 0) => Bytes.Skip(Index * 32).Take(32);
+        public Span<byte> TakeWord(int Index = 0) => Bytes.Skip(Index * UInt256.Size).Take(UInt256.Size);
 
         /// <summary>Skips the first <paramref name="Count"/> 32-byte words.</summary>
-        public Span<byte> SkipWord(int Count = 1) => Bytes.Skip(Count * 32);
+        public Span<byte> SkipWord(int Count = 1) => Bytes.Skip(Count * UInt256.Size);
 
         /// <summary>
         /// Decodes the span as one unsigned 256-bit word. A span shorter than 32 bytes is
