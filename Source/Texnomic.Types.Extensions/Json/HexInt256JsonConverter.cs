@@ -19,7 +19,8 @@ namespace Texnomic.Types.Extensions.Json;
 /// <see cref="JsonException"/>, with the cause as its inner exception.
 /// </para>
 /// <para>
-/// Only values are supported, not dictionary keys.
+/// An <see cref="Int256"/> dictionary key follows the same rule and has the same written form
+/// as a value: the full word, <c>0x</c> and 64 digits.
 /// </para>
 /// </remarks>
 /// <example>
@@ -42,4 +43,12 @@ public sealed class HexInt256JsonConverter : JsonConverter<Int256>
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, Int256 value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.AsHex());
+
+    /// <inheritdoc />
+    public override Int256 ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.GetHexUInt256().AsSigned();
+
+    /// <inheritdoc />
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, Int256 value, JsonSerializerOptions options)
+        => writer.WritePropertyName(value.AsHex());
 }

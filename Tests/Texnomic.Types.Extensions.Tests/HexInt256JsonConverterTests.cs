@@ -91,4 +91,32 @@ public sealed class HexInt256JsonConverterTests
 
         Assert.Equal(Values, Many);
     }
+
+    [Fact(DisplayName = "A Dictionary Keyed By Int256 Round-Trips With The Full Word As Property Name.")]
+    public void DictionaryKeyRoundTrip()
+    {
+        // Arrange
+        var Values = new Dictionary<Int256, string>
+        {
+            [-1] = "minus one",
+            [255] = "positive",
+            [Int256.MinValue] = "smallest",
+        };
+
+        // Act
+        var Json = JsonSerializer.Serialize(Values, Options);
+
+        var Back = JsonSerializer.Deserialize<Dictionary<Int256, string>>(Json, Options);
+
+        var Short = JsonSerializer.Deserialize<Dictionary<Int256, string>>("{\"0xff\":\"x\"}", Options);
+
+        // Assert
+        Assert.Equal($"{{\"0x{new string('f', 64)}\":\"minus one\",\"0x{new string('0', 62)}ff\":\"positive\",\"0x8{new string('0', 63)}\":\"smallest\"}}", Json);
+
+        Assert.Equal(Values, Back);
+
+        Assert.Equal((Int256)255, Assert.Single(Short).Key);
+
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<Dictionary<Int256, string>>("{\"-1\":\"x\"}", Options));
+    }
 }
