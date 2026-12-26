@@ -19,6 +19,6 @@ The word is never shortened. `UInt256` drops leading zeros, but a shortened nega
 
 ## Against, and why the recommendation is to close
 
-- A person reading `0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffb2e` cannot see that it is -1234 without counting digits; `-1234` says it. Signed values are mostly amounts and deltas, which are read by people.
+- A person reading `0x` followed by 60 `f` digits and `fb2e` cannot see that it is -1234 without counting digits; `-1234` says it. Signed values are mostly amounts and deltas, which are read by people.
 - Every built-in signed integer prints decimal by default; generic code and string interpolation expect that.
 - The 66-character form is always available as `AsHex()`, so nothing is lost by keeping decimal as the default.
