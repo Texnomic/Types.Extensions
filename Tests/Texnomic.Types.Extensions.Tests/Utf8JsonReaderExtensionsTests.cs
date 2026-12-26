@@ -48,8 +48,11 @@ public sealed class Utf8JsonReaderExtensionsTests
     [InlineData("[]")]
     public void GetHexUInt256WrongToken(string Json)
     {
+        // Act
+        var Error = Assert.Throws<JsonException>(() => Read(Json));
+
         // Assert
-        Assert.Throws<InvalidOperationException>(() => Read(Json));
+        Assert.IsType<InvalidOperationException>(Error.InnerException);
     }
 
     [Theory(DisplayName = "GetHexUInt256 Rejects A String Without The Prefix.")]
@@ -60,8 +63,11 @@ public sealed class Utf8JsonReaderExtensionsTests
     [InlineData("\"001\"")]
     public void GetHexUInt256MissingPrefix(string Json)
     {
+        // Act
+        var Error = Assert.Throws<JsonException>(() => Read(Json));
+
         // Assert
-        Assert.Throws<FormatException>(() => Read(Json));
+        Assert.IsType<FormatException>(Error.InnerException);
     }
 
     [Theory(DisplayName = "GetHexUInt256 Rejects A Character That Is Not A Hexadecimal Digit.")]
@@ -70,8 +76,11 @@ public sealed class Utf8JsonReaderExtensionsTests
     [InlineData("\"0x\\u0067\"")]
     public void GetHexUInt256BadDigit(string Json)
     {
+        // Act
+        var Error = Assert.Throws<JsonException>(() => Read(Json));
+
         // Assert
-        Assert.Throws<FormatException>(() => Read(Json));
+        Assert.IsType<FormatException>(Error.InnerException);
     }
 
     [Theory(DisplayName = "GetHexUInt256 Decodes JSON Escape Sequences Before Parsing.")]
@@ -131,8 +140,11 @@ public sealed class Utf8JsonReaderExtensionsTests
         // Arrange
         var Json = $"\"0x1{new string('0', 64)}\"";
 
+        // Act
+        var Error = Assert.Throws<JsonException>(() => Read(Json));
+
         // Assert
-        Assert.Throws<ArgumentException>(() => Read(Json));
+        Assert.IsType<ArgumentException>(Error.InnerException);
     }
 
     [Fact(DisplayName = "GetHexUInt256 Is Not Affected By A Pooled String That GetHexBytes Aligned In Place.")]
@@ -155,6 +167,57 @@ public sealed class Utf8JsonReaderExtensionsTests
         Assert.Equal([0x07], Bytes);
 
         Assert.Equal(new UInt256(7), Value);
+    }
+
+    [Theory(DisplayName = "GetHexInt256 Rejects What GetHexUInt256 Rejects, As A JsonException.")]
+    [InlineData("26")]
+    [InlineData("null")]
+    [InlineData("\"\"")]
+    [InlineData("\"0\"")]
+    [InlineData("\"1234\"")]
+    [InlineData("\"0xzz\"")]
+    [InlineData("\"0x10000000000000000000000000000000000000000000000000000000000000000\"")]
+    public void GetHexInt256Malformed(string Json)
+    {
+        // Assert: a number used to read as 0 and "1234" as 0x34.
+        Assert.Throws<JsonException>(() =>
+        {
+            var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
+
+            Reader.Read();
+
+            return Reader.GetHexInt256();
+        });
+    }
+
+    [Theory(DisplayName = "Pinned: The Narrow Readers Still Throw Their Own Exception Types.")]
+    [InlineData("\"0xzz\"", typeof(FormatException))]
+    [InlineData("\"0x10000000000000000\"", typeof(OverflowException))]
+    [InlineData("\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("\"0\"", typeof(IndexOutOfRangeException))]
+    public void NarrowReadersExceptionTypes(string Json, Type Expected)
+    {
+        // Arrange: GetHexUInt64 and the other narrow readers are left as they are, because a
+        // caller catches OverflowException from them; see the follow-up in
+        // docs/decisions/0002-uint256-helpers.md.
+        Exception Caught = null;
+
+        // Act
+        try
+        {
+            var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
+
+            Reader.Read();
+
+            _ = Reader.GetHexUInt64();
+        }
+        catch (Exception Error)
+        {
+            Caught = Error;
+        }
+
+        // Assert
+        Assert.IsType(Expected, Caught);
     }
 
     private static UInt256 Read(string Json)

@@ -62,7 +62,11 @@ For unsigned values of any length there is now `ToBigInteger` on the same three 
 
 They parse the token's UTF-8 bytes directly. No string is created and the shared string pool is not used, so the result cannot depend on a pooled string that `GetHexBytes` has aligned in place. JSON escape sequences are decoded first (`"0x\u0031"` is 1), and a value split across buffer segments is read whole.
 
-`GetHexUInt256` throws `InvalidOperationException` for a wrong token, `FormatException` for a missing prefix or a bad digit, and `ArgumentException` for more than 64 digits. The converter turns all three into `JsonException`, with the cause as the inner exception, so a caller that catches `JsonException` around deserialization sees every bad value.
+Both report every malformed value as `JsonException`, with the specific cause as the inner exception: `InvalidOperationException` for a wrong token, `FormatException` for a missing prefix or a bad digit, `ArgumentException` for more than 64 digits. The reader extensions exist to be called from converters during deserialization, and `System.Text.Json` wraps only its own reader's errors, not ones thrown by user code; a caller that catches `JsonException` around deserialization would otherwise miss these. `GetHexInt256` reads through `GetHexUInt256` and so accepts and rejects exactly the same input.
+
+`HexBigIntegerJsonConverter` and `HexByteArrayJsonConverter` now also turn a malformed string into `JsonException` with the cause inside. What they accept is unchanged: they still read through `GetHexBytes`, which does not check the token type or the prefix.
+
+**Follow-up, not done here.** The older reader extensions (`GetHexBytes`, `GetHexBigDecimal`, `GetHexUInt64`, `GetHexInt64`, `GetHexUInt32`, `GetHexInt32`) keep their behaviour and their exception types: `FormatException` for a bad digit, `OverflowException` for a value too large for the narrow type, `ArgumentOutOfRangeException` for an empty string, `IndexOutOfRangeException` for a single character; a number token reads as zero and an unprefixed string loses its first two characters. They were left because a caller catches `OverflowException` from the 32-bit reader, so changing the type there has to be coordinated with it. A test pins the current types.
 
 The converter's `Read` and `Write` parameters keep the base class's lower-case names (`reader`, `typeToConvert`, `options`, `writer`, `value`). That is the CA1725 ruling recorded in 0001, which covers overrides; it is not a new exception.
 

@@ -32,7 +32,16 @@ public sealed class HexByteArrayJsonConverter : JsonConverter<byte[]>
 {
     /// <inheritdoc />
     public override byte[] Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => reader.GetHexBytes();
+    {
+        try
+        {
+            return reader.GetHexBytes();
+        }
+        catch (Exception Error) when (Error is FormatException or ArgumentException or IndexOutOfRangeException)
+        {
+            throw new JsonException($"The JSON Value Is Not A Hexadecimal Byte String: {Error.Message}", Error);
+        }
+    }
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, byte[] value, JsonSerializerOptions options)
