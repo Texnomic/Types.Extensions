@@ -9,6 +9,13 @@ project adheres to [Semantic Versioning](https://semver.org/).
 The next version is intended to be **2.0.0**, because of the breaking changes below. The version property itself has not been changed yet.
 
 ### Breaking
+- `ToInt256` (on `byte[]`, `ReadOnlySpan<byte>`, `Span<byte>`), `HexToInt256` (on `string`, `ReadOnlySpan<char>`) and `Utf8JsonReader.GetHexInt256` return `Int256` instead of `BigInteger`. `Int256` converts implicitly to `BigInteger`, so a declaration typed as `BigInteger` still compiles and keeps its value. Where the result is used through `var`, or directly in an expression, it now behaves as a signed 256-bit word:
+  - **Arithmetic wraps** at the ends of the range instead of growing, and throws `OverflowException` in a `checked` context.
+  - **`/` and `%` throw `OverflowException` for -2^255 divided by -1**, where `BigInteger` returned 2^255. Use `Int256.Divide` and `Int256.Mod` for the EVM result.
+  - **`.ToBytes()` is always 32 bytes** of two's complement, where `BigInteger.ToBytes()` was the minimal length.
+  - **`.AsHex()` is the full word**: `0x` and 64 digits, where `BigInteger.AsHex()` printed the magnitude with no leading zeros and no sign. `ToString()` is still decimal.
+  - A `ulong` or `UInt256` no longer mixes with the result in arithmetic or comparison; convert it first.
+  - `BigInteger.ToInt256Bytes`, `TryWriteInt256Bytes` and `AsInt256Hex` are unchanged in what they return; they now go through `Int256`.
 - `ToUInt256` (on `byte[]`, `ReadOnlySpan<byte>`, `Span<byte>`), `ToUInt256Array`, `HexToUInt256` (on `string`, `ReadOnlySpan<char>`) and `Utf8JsonReader.GetHexUInt256` return `UInt256` instead of `BigInteger`. `UInt256` converts implicitly to `BigInteger`, so a declaration typed as `BigInteger` still compiles. That does not make the change safe: where the result is used through `var`, or directly in an expression, it now behaves as a 256-bit word. Each of the following compiles or fails differently from before:
   - **Arithmetic wraps.** `A.ToUInt256() - B.ToUInt256()` wraps at 2^256 where it used to go negative, and `(A + B) % C` and `(A * B) % C` take the remainder of the wrapped sum or product. Write `UInt256.AddMod` and `UInt256.MulMod`, or convert to `BigInteger` first.
   - **`ToString()` is `0x` hex**, where `BigInteger` printed decimal. Use `ToString("D", ...)` for decimal.

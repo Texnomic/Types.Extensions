@@ -41,9 +41,9 @@ public static class BigIntegerExtensions
         /// <exception cref="OverflowException">The value is below -2^255 or above 2^255 - 1.</exception>
         public byte[] ToInt256Bytes(bool IsBigEndian = true)
         {
-            var Bytes = new byte[UInt256.Size];
+            var Bytes = new byte[Int256.Size];
 
-            WriteInt256(Value, Bytes, IsBigEndian);
+            WriteWord(Int256.FromBigInteger(Value), Bytes, IsBigEndian);
 
             return Bytes;
         }
@@ -61,18 +61,18 @@ public static class BigIntegerExtensions
         {
             // The range is checked before the buffer, so a value that is not a signed word is
             // an error whatever the buffer, as it is for ToInt256Bytes and AsInt256Hex.
-            ThrowIfNotInt256(Value);
+            var Word = Int256.FromBigInteger(Value);
 
-            if (Destination.Length < UInt256.Size)
+            if (Destination.Length < Int256.Size)
             {
                 BytesWritten = 0;
 
                 return false;
             }
 
-            WriteInt256(Value, Destination[..UInt256.Size], IsBigEndian);
+            WriteWord(Word, Destination, IsBigEndian);
 
-            BytesWritten = UInt256.Size;
+            BytesWritten = Int256.Size;
 
             return true;
         }
@@ -83,7 +83,7 @@ public static class BigIntegerExtensions
         /// </summary>
         /// <param name="Prefixed">Whether to write the <c>0x</c> prefix.</param>
         /// <exception cref="OverflowException">The value is below -2^255 or above 2^255 - 1.</exception>
-        public string AsInt256Hex(bool Prefixed = true) => Value.ToInt256Bytes().AsHex(Prefixed);
+        public string AsInt256Hex(bool Prefixed = true) => Int256.FromBigInteger(Value).AsHex(Prefixed);
 
         /// <summary>
         /// Formats the magnitude of the value as a lowercase hexadecimal string with leading
@@ -111,32 +111,11 @@ public static class BigIntegerExtensions
             => Value.ToBytes(IsBigEndian: true).AsPaddedHex(Width, Prefixed);
     }
 
-    private static readonly BigInteger MinInt256 = -(BigInteger.One << 255);
-
-    private static readonly BigInteger MaxInt256 = (BigInteger.One << 255) - BigInteger.One;
-
-    /// <summary>Writes a signed word into exactly 32 bytes, filling above the value with its sign.</summary>
-    private static void WriteInt256(BigInteger Value, Span<byte> Word, bool IsBigEndian)
+    private static void WriteWord(Int256 Word, Span<byte> Destination, bool IsBigEndian)
     {
-        ThrowIfNotInt256(Value);
-
-        // Minimal two's complement is at most 32 bytes in this range.
-        Span<byte> Minimal = stackalloc byte[UInt256.Size];
-
-        Value.TryWriteBytes(Minimal, out var Length, isUnsigned: false, isBigEndian: IsBigEndian);
-
-        Word.Fill(Value.Sign < 0 ? (byte)0xff : (byte)0x00);
-
-        var Target = IsBigEndian
-            ? Word[(UInt256.Size - Length)..]
-            : Word[..Length];
-
-        Minimal[..Length].CopyTo(Target);
-    }
-
-    private static void ThrowIfNotInt256(BigInteger Value)
-    {
-        if (Value < MinInt256 || Value > MaxInt256)
-            throw new OverflowException("The Value Does Not Fit In A Signed 256-Bit Word.");
+        if (IsBigEndian)
+            Word.TryWriteBigEndian(Destination, out _);
+        else
+            Word.TryWriteLittleEndian(Destination, out _);
     }
 }

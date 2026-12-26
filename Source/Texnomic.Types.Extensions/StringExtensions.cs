@@ -39,7 +39,7 @@ public static class StringExtensions
         /// complement: the sign is bit 255. Fewer than 64 digits are zero-extended.
         /// </summary>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        public BigInteger HexToInt256() => Value.AsSpan().HexToInt256();
+        public Int256 HexToInt256() => Value.AsSpan().HexToInt256();
 
         /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 64-bit integer.</summary>
         public ulong HexToUInt64() => Value.AsSpan().HexToUInt64();

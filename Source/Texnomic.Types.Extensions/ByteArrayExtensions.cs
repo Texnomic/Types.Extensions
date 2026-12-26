@@ -33,7 +33,7 @@ public static class ByteArrayExtensions
         /// never negative; one byte <c>0xff</c> is 255.
         /// </summary>
         /// <exception cref="ArgumentException">The buffer is longer than 32 bytes.</exception>
-        public BigInteger ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).ToSignedBigInteger();
+        public Int256 ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).AsSigned();
 
         /// <summary>Decodes the buffer as an unsigned 32-bit integer.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
