@@ -13,10 +13,8 @@ namespace Texnomic.Types.Extensions;
 /// (<see cref="IBinaryInteger{TSelf}"/>, <see cref="IUnsignedNumber{TSelf}"/>,
 /// <see cref="IMinMaxValue{TSelf}"/>). Its operators keep the meaning they have on every other
 /// fixed-width .NET integer: <c>+</c>, <c>-</c> and <c>*</c> wrap modulo 2^256 and throw
-/// <see cref="OverflowException"/> in a <c>checked</c> context, the explicit conversions to
-/// the built-in numeric types check the value in every context and throw
-/// <see cref="OverflowException"/> when it does not fit (<see cref="ToUInt64"/> and
-/// <see cref="ToUInt128"/> keep the low bits instead),
+/// <see cref="OverflowException"/> in a <c>checked</c> context, the narrowing conversions to
+/// <see cref="ulong"/> and <see cref="UInt128"/> truncate and throw in a <c>checked</c> context,
 /// <c>/</c> and <c>%</c> throw <see cref="DivideByZeroException"/> on a zero divisor, and the
 /// shift operators mask the shift count to the range 0 to 255. The named methods
 /// (<see cref="Add"/>, <see cref="Subtract"/>, <see cref="Multiply"/> and the rest) always
@@ -187,129 +185,32 @@ public readonly partial struct UInt256
     /// <param name="Value">The value to convert.</param>
     public static implicit operator BigInteger(UInt256 Value) => Value.ToBigInteger();
 
-    // The explicit conversions out of this type check the value in every context, checked or
-    // not, as the conversions out of BigInteger do: a value that does not fit throws, and no
-    // cast truncates. Each built-in numeric type has its own operator, so that no cast goes
-    // through a wider one and then narrows silently. The same holds for the casts in from
-    // float, double and decimal, which would otherwise go through ulong. ToUInt64 and
-    // ToUInt128, and the generic CreateTruncating, are the ways to keep only the low bits.
+    /// <summary>Returns the low 64 bits, discarding the rest.</summary>
+    /// <param name="Value">The value to truncate.</param>
+    public static explicit operator ulong(UInt256 Value) => Value.Limb0;
 
-    /// <summary>Converts to <see cref="sbyte"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="sbyte"/>, in any context.</exception>
-    public static explicit operator sbyte(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)sbyte.MaxValue
-            ? (sbyte)Value.Limb0
-            : throw Overflow(nameof(SByte));
+    /// <summary>Returns the low 128 bits, discarding the rest.</summary>
+    /// <param name="Value">The value to truncate.</param>
+    public static explicit operator UInt128(UInt256 Value) => Value.Lower;
 
-    /// <summary>Converts to <see cref="byte"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="byte"/>, in any context.</exception>
-    public static explicit operator byte(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)byte.MaxValue
-            ? (byte)Value.Limb0
-            : throw Overflow(nameof(Byte));
-
-    /// <summary>Converts to <see cref="short"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="short"/>, in any context.</exception>
-    public static explicit operator short(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)short.MaxValue
-            ? (short)Value.Limb0
-            : throw Overflow(nameof(Int16));
-
-    /// <summary>Converts to <see cref="ushort"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="ushort"/>, in any context.</exception>
-    public static explicit operator ushort(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)ushort.MaxValue
-            ? (ushort)Value.Limb0
-            : throw Overflow(nameof(UInt16));
-
-    /// <summary>Converts to <see cref="int"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="int"/>, in any context.</exception>
-    public static explicit operator int(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)int.MaxValue
-            ? (int)Value.Limb0
-            : throw Overflow(nameof(Int32));
-
-    /// <summary>Converts to <see cref="uint"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="uint"/>, in any context.</exception>
-    public static explicit operator uint(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)uint.MaxValue
-            ? (uint)Value.Limb0
-            : throw Overflow(nameof(UInt32));
-
-    /// <summary>Converts to <see cref="long"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="long"/>, in any context.</exception>
-    public static explicit operator long(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)long.MaxValue
-            ? (long)Value.Limb0
-            : throw Overflow(nameof(Int64));
-
-    /// <summary>Converts to <see cref="nint"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="nint"/> on this process, in any context.</exception>
-    public static explicit operator nint(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= (ulong)nint.MaxValue
-            ? (nint)Value.Limb0
-            : throw Overflow(nameof(IntPtr));
-
-    /// <summary>Converts to <see cref="nuint"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="nuint"/> on this process, in any context.</exception>
-    public static explicit operator nuint(UInt256 Value)
-        => Value.FitsUInt64 && Value.Limb0 <= nuint.MaxValue
-            ? (nuint)Value.Limb0
-            : throw Overflow(nameof(UIntPtr));
-
-    /// <summary>Converts to <see cref="ulong"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 64 bits, in any context.</exception>
-    public static explicit operator ulong(UInt256 Value)
+    /// <summary>Narrows to 64 bits in a <c>checked</c> context.</summary>
+    /// <param name="Value">The value to narrow.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 64 bits.</exception>
+    public static explicit operator checked ulong(UInt256 Value)
         => Value.FitsUInt64
             ? Value.Limb0
-            : throw Overflow(nameof(UInt64));
+            : throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt64)}.");
 
-    /// <summary>Converts to <see cref="Int128"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="Int128"/>, in any context.</exception>
-    public static explicit operator Int128(UInt256 Value)
-        => Value.FitsUInt128 && (Value.Limb1 >> 63) is 0
-            ? (Int128)Value.Lower
-            : throw Overflow(nameof(Int128));
-
-    /// <summary>Converts to <see cref="UInt128"/> by value.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 128 bits, in any context.</exception>
-    public static explicit operator UInt128(UInt256 Value)
+    /// <summary>Narrows to 128 bits in a <c>checked</c> context.</summary>
+    /// <param name="Value">The value to narrow.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> needs more than 128 bits.</exception>
+    public static explicit operator checked UInt128(UInt256 Value)
         => Value.FitsUInt128
             ? Value.Lower
-            : throw Overflow(nameof(UInt128));
+            : throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt128)}.");
 
-    /// <summary>
-    /// Converts to <see cref="float"/> as the conversion from <see cref="BigInteger"/> does: the
-    /// nearest representable value, which is infinity for a magnitude beyond the range of
-    /// <see cref="float"/> (about 3.4e38). Never throws. Allocates.
-    /// </summary>
-    /// <param name="Value">The value to convert.</param>
-    public static explicit operator float(UInt256 Value) => (float)Value.ToBigInteger();
-
-    /// <summary>
-    /// Converts to the nearest <see cref="double"/>, as the conversion from
-    /// <see cref="BigInteger"/> does. Every value of this type is within the range of
-    /// <see cref="double"/>, so the result is finite. Never throws. Allocates.
-    /// </summary>
-    /// <param name="Value">The value to convert.</param>
-    public static explicit operator double(UInt256 Value) => (double)Value.ToBigInteger();
-
-    /// <summary>Converts to <see cref="decimal"/> by value. Allocates.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is above the range of <see cref="decimal"/>, in any context.</exception>
-    public static explicit operator decimal(UInt256 Value) => (decimal)Value.ToBigInteger();
+    // The casts in from float, double and decimal have their own operators, so that none goes
+    // through ulong and loses the value silently.
 
     /// <summary>
     /// Converts a <see cref="float"/> by value, as the conversion to <see cref="BigInteger"/>
@@ -376,18 +277,10 @@ public readonly partial struct UInt256
         return new UInt256(Buffer[..BytesWritten]);
     }
 
-    private static OverflowException Overflow(string Target) => new($"The Value Does Not Fit In A {Target}.");
-
-    /// <summary>
-    /// Returns the low 64 bits, discarding the rest: this truncates and never throws, where
-    /// the cast to <see cref="ulong"/> throws for a value that does not fit.
-    /// </summary>
+    /// <summary>Returns the low 64 bits, discarding the rest.</summary>
     public ulong ToUInt64() => Limb0;
 
-    /// <summary>
-    /// Returns the low 128 bits, discarding the rest: this truncates and never throws, where
-    /// the cast to <see cref="UInt128"/> throws for a value that does not fit.
-    /// </summary>
+    /// <summary>Returns the low 128 bits, discarding the rest.</summary>
     public UInt128 ToUInt128() => Lower;
 
     /// <summary>
@@ -399,9 +292,9 @@ public readonly partial struct UInt256
     /// <see cref="ShiftLeft"/>, <see cref="ShiftRight"/>, <see cref="ShiftRightArithmetic"/>,
     /// <see cref="SignExtend"/> or <see cref="GetByte(int)"/>. Those methods treat any count of
     /// 256 or more, or any index of 31 or 32 or more, the same way, so a saturated count gives
-    /// the result the EVM defines for the original word. Do not use
-    /// <see cref="ToUInt64"/> for this: it keeps only the low bits, which turns a huge count
-    /// such as 2^64 + 1 into a shift by one; and a cast throws for a count that does not fit.
+    /// the result the EVM defines for the original word. Do not use the narrowing casts or
+    /// <see cref="ToUInt64"/> for this: they keep only the low bits, which turns a huge count
+    /// such as 2^64 + 1 into a shift by one.
     /// </remarks>
     public int ToInt32Saturating()
         => FitsUInt64 && Limb0 <= int.MaxValue

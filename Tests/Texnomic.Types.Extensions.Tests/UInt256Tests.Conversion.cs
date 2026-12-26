@@ -220,7 +220,7 @@ public sealed partial class UInt256Tests
         Assert.Throws<OverflowException>(() => (UInt256)Modulus);
     }
 
-    [Fact(DisplayName = "Integer Conversions Widen Exactly And The Named Members Narrow By Truncation.")]
+    [Fact(DisplayName = "Integer Conversions Widen Exactly And Narrow By Truncation.")]
     public void IntegerConversions()
     {
         // Arrange
@@ -242,9 +242,9 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(FromUInt128, UInt256.FromUInt128(Wide));
 
-        Assert.Equal(ulong.MaxValue, Value.ToUInt64());
+        Assert.Equal(ulong.MaxValue, (ulong)Value);
 
-        Assert.Equal(UInt128.MaxValue, Value.ToUInt128());
+        Assert.Equal(UInt128.MaxValue, (UInt128)Value);
 
         Assert.Equal(5UL, FromUInt128.ToUInt64());
 
@@ -283,7 +283,7 @@ public sealed partial class UInt256Tests
         Assert.Equal(32, UInt256.Size);
     }
 
-    [Fact(DisplayName = "Narrowing Casts Throw In Either Context Where The Named Members Truncate.")]
+    [Fact(DisplayName = "Checked Narrowing Throws Where Unchecked Narrowing Truncates.")]
     public void CheckedNarrowing()
     {
         // Arrange
@@ -298,15 +298,9 @@ public sealed partial class UInt256Tests
 
         Assert.Throws<OverflowException>(() => checked((UInt128)BeyondUInt128));
 
-        Assert.Throws<OverflowException>(() => unchecked((ulong)BeyondUInt64));
+        Assert.Equal(0UL, unchecked((ulong)BeyondUInt64));
 
-        Assert.Throws<OverflowException>(() => unchecked((UInt128)BeyondUInt128));
-
-        Assert.Equal(0UL, BeyondUInt64.ToUInt64());
-
-        Assert.Equal(UInt128.Zero, BeyondUInt128.ToUInt128());
-
-        Assert.Equal(ulong.MaxValue, unchecked((ulong)Fits));
+        Assert.Equal(UInt128.Zero, unchecked((UInt128)BeyondUInt128));
 
         Assert.Equal(ulong.MaxValue, checked((ulong)Fits));
 
@@ -722,103 +716,6 @@ public sealed partial class UInt256Tests
         {
             CultureInfo.CurrentCulture = Previous;
         }
-    }
-
-    [Fact(DisplayName = "Every Explicit Cast To A Built-In Type Gives What BigInteger Gives, Or Throws As It Does, In Either Context.")]
-    public void NarrowingCasts()
-    {
-        // Arrange
-        var Random = new Random(5101);
-
-        List<BigInteger> Numbers = [];
-
-        foreach (var Hex in EdgeValues)
-            Numbers.Add(Number(Hex));
-
-        foreach (var Boundary in (BigInteger[])[sbyte.MaxValue, byte.MaxValue, short.MaxValue, ushort.MaxValue, int.MaxValue, uint.MaxValue, long.MaxValue, ulong.MaxValue, Int128.MaxValue, UInt128.MaxValue, (BigInteger)decimal.MaxValue])
-            Numbers.AddRange([Boundary - 1, Boundary, Boundary + 1]);
-
-        for (var Iteration = 0; Iteration < 5000; Iteration++)
-        {
-            var Bytes = new byte[Random.Next(1, 33)];
-
-            Random.NextBytes(Bytes);
-
-            Numbers.Add(new BigInteger(Bytes, isUnsigned: true, isBigEndian: true));
-        }
-
-        foreach (var Wide in Numbers)
-        {
-            var Value = Word(Wide);
-
-            // Assert: BigInteger's explicit conversions always check the value; so must these.
-            AssertCast(Wide, () => (sbyte)Wide, () => unchecked((sbyte)Value), () => checked((sbyte)Value));
-
-            AssertCast(Wide, () => (byte)Wide, () => unchecked((byte)Value), () => checked((byte)Value));
-
-            AssertCast(Wide, () => (short)Wide, () => unchecked((short)Value), () => checked((short)Value));
-
-            AssertCast(Wide, () => (ushort)Wide, () => unchecked((ushort)Value), () => checked((ushort)Value));
-
-            AssertCast(Wide, () => (int)Wide, () => unchecked((int)Value), () => checked((int)Value));
-
-            AssertCast(Wide, () => (uint)Wide, () => unchecked((uint)Value), () => checked((uint)Value));
-
-            AssertCast(Wide, () => (long)Wide, () => unchecked((long)Value), () => checked((long)Value));
-
-            AssertCast(Wide, () => (ulong)Wide, () => unchecked((ulong)Value), () => checked((ulong)Value));
-
-            AssertCast(Wide, () => (Int128)Wide, () => unchecked((Int128)Value), () => checked((Int128)Value));
-
-            AssertCast(Wide, () => (UInt128)Wide, () => unchecked((UInt128)Value), () => checked((UInt128)Value));
-
-            AssertCast(Wide, () => (decimal)Wide, () => unchecked((decimal)Value), () => checked((decimal)Value));
-
-            AssertCast(Wide, () => (double)Wide, () => unchecked((double)Value), () => checked((double)Value));
-
-            AssertCast(Wide, () => (float)Wide, () => unchecked((float)Value), () => checked((float)Value));
-
-            AssertCast(Wide, () => (nint)Wide, () => unchecked((nint)Value), () => checked((nint)Value));
-
-            AssertCast(Wide, () => (nuint)Wide, () => unchecked((nuint)Value), () => checked((nuint)Value));
-
-            AssertCast(Wide, () => (char)Wide, () => unchecked((char)Value), () => checked((char)Value));
-        }
-    }
-
-    /// <summary>
-    /// The cast must give the same value as BigInteger's, or throw OverflowException where
-    /// BigInteger's does, and it must do so in a checked and in an unchecked context alike.
-    /// </summary>
-    private static void AssertCast<TTarget>(BigInteger Wide, Func<TTarget> Oracle, Func<TTarget> Unchecked, Func<TTarget> Checked)
-        where TTarget : IEquatable<TTarget>
-    {
-        TTarget Expected;
-
-        try
-        {
-            Expected = Oracle();
-        }
-        catch (OverflowException)
-        {
-            foreach (var Cast in (Func<TTarget>[])[Unchecked, Checked])
-            {
-                try
-                {
-                    var Result = Cast();
-
-                    Assert.Fail($"({typeof(TTarget).Name}){Wide} gave {Result} and did not throw.");
-                }
-                catch (OverflowException)
-                {
-                }
-            }
-
-            return;
-        }
-
-        if (Unchecked().Equals(Expected) is false || Checked().Equals(Expected) is false)
-            Assert.Fail($"({typeof(TTarget).Name}){Wide} did not give {Expected}.");
     }
 
     [Fact(DisplayName = "A Cast In From Double, Float Or Decimal Truncates Toward Zero As BigInteger Does, And Throws For NaN, Infinity Or A Value Out Of Range.")]

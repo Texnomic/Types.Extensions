@@ -165,7 +165,7 @@ public readonly partial struct Int256
         return true;
     }
 
-    private static int LeadingZeros(UInt256 Value) => (int)UInt256.LeadingZeroCount(Value);
+    private static int LeadingZeros(UInt256 Value) => (int)(ulong)UInt256.LeadingZeroCount(Value);
 
     // ───────────────────────────── Number base ─────────────────────────────
 

@@ -168,7 +168,7 @@ public sealed partial class UInt256Tests
         Assert.Equal(ExpectedArithmetic, Arithmetic.ToBigInteger());
     }
 
-    [Fact(DisplayName = "Truncating A Huge Count Shifts By One, A Cast Throws, And The Saturating Conversion Shifts Everything Out.")]
+    [Fact(DisplayName = "A Narrowing Cast Of A Huge Count Shifts By One Where The Saturating Conversion Shifts Everything Out.")]
     public void ShiftStackWordCastVersusSaturating()
     {
         // Arrange: 2^64 + 1 as a popped shift count. Its low 64 bits are 1.
@@ -177,16 +177,14 @@ public sealed partial class UInt256Tests
         var Value = UInt256.MaxValue;
 
         // Act
-        var Careless = UInt256.ShiftLeft((int)Popped.ToUInt64(), Value);
+        var Careless = UInt256.ShiftLeft((int)(ulong)Popped, Value);
 
         var Correct = UInt256.ShiftLeft(Popped.ToInt32Saturating(), Value);
 
         var CorrectArithmetic = UInt256.ShiftRightArithmetic(Popped.ToInt32Saturating(), Value);
 
-        // Assert: truncation keeps the low bits and shifts by one; a cast refuses the count;
-        // the EVM result is zero for SHL and all ones for SAR of a negative value.
-        Assert.Throws<OverflowException>(() => UInt256.ShiftLeft((int)Popped, Value));
-
+        // Assert: the cast keeps the low bits and shifts by one; the EVM result is zero for
+        // SHL and all ones for SAR of a negative value.
         Assert.Equal(Word(Modulus - 2), Careless);
 
         Assert.Equal(UInt256.Zero, Correct);
