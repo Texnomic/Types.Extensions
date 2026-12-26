@@ -106,14 +106,118 @@ public sealed class ByteSpanExtensionsTests
         Assert.Throws<ArgumentException>(() => ((Span<byte>)Bytes).ToInt256());
     }
 
-    [Fact(DisplayName = "Pinned: ToInt32 On A Span Reads The Bytes As Signed At Their Own Length.")]
-    public void ToInt32Signed()
+    [Theory(DisplayName = "ToInt32 And ToInt64 Take The Sign Of A Full-Width Or Word-Sized Input And Zero-Extend Any Other Length.")]
+    [InlineData("", "0", "0")]
+    [InlineData("ff", "255", "255")]
+    [InlineData("ffff", "65535", "65535")]
+    [InlineData("7fffffff", "2147483647", "2147483647")]
+    [InlineData("ffffffff", "-1", "4294967295")]
+    [InlineData("80000000", "-2147483648", "2147483648")]
+    [InlineData("00ffffffff", null, "4294967295")]
+    [InlineData("ffffffffff", null, "1099511627775")]
+    [InlineData("7fffffffffffffff", null, "9223372036854775807")]
+    [InlineData("ffffffffffffffff", null, "-1")]
+    [InlineData("8000000000000000", null, "-9223372036854775808")]
+    [InlineData("00ffffffffffffffff", null, null)]
+    [InlineData("ffffffffffffffffff", null, null)]
+    [InlineData("0000000000000000000000000000000000000000000000000000000000000012", "18", "18")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1", "-1")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffff80000000", "-2147483648", "-2147483648")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffff7fffffff", null, "-2147483649")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffff7fffffffffffffff", null, null)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", null, null)]
+    [InlineData("000000000000000000000000000000000000000000000000000000000000000012", "18", "18")]
+    public void SignedNarrowDecoders(string Hex, string Expected32, string Expected64)
     {
-        // Arrange: left unchanged on purpose; see docs/decisions/0002-uint256-helpers.md.
-        Span<byte> Short = [0xff];
+        // Arrange: a null expectation means OverflowException. The reversed bytes read the same little-endian.
+        var BigEndian = Convert.FromHexString(Hex);
+
+        var LittleEndian = BigEndian.Reverse().ToArray();
+
+        // Act
+        var Read32 = Record.Exception(() => ((Span<byte>)BigEndian).ToInt32());
+
+        var Read64 = Record.Exception(() => ((Span<byte>)BigEndian).ToInt64());
 
         // Assert
-        Assert.Equal(-1, Short.ToInt32());
+        if (Expected32 is null)
+        {
+            Assert.IsType<OverflowException>(Read32);
+
+            Assert.Throws<OverflowException>(() => ((Span<byte>)LittleEndian).ToInt32(IsBigEndian: false));
+        }
+        else
+        {
+            Assert.Equal(int.Parse(Expected32, CultureInfo.InvariantCulture), ((Span<byte>)BigEndian).ToInt32());
+
+            Assert.Equal(int.Parse(Expected32, CultureInfo.InvariantCulture), ((Span<byte>)LittleEndian).ToInt32(IsBigEndian: false));
+        }
+
+        if (Expected64 is null)
+        {
+            Assert.IsType<OverflowException>(Read64);
+
+            Assert.Throws<OverflowException>(() => ((Span<byte>)LittleEndian).ToInt64(IsBigEndian: false));
+        }
+        else
+        {
+            Assert.Equal(long.Parse(Expected64, CultureInfo.InvariantCulture), ((Span<byte>)BigEndian).ToInt64());
+
+            Assert.Equal(long.Parse(Expected64, CultureInfo.InvariantCulture), ((Span<byte>)LittleEndian).ToInt64(IsBigEndian: false));
+        }
+    }
+
+    [Fact(DisplayName = "ToUInt32, ToUInt64 And ToBool Read An Unsigned Value Of Any Length.")]
+    public void UnsignedNarrowDecoders()
+    {
+        // Arrange
+        var Word = Convert.FromHexString("00000000000000000000000000000000000000000000000000000000ffffffff");
+
+        var AllOnes = Enumerable.Repeat((byte)0xff, 8).ToArray();
+
+        // Assert
+        Assert.Equal(uint.MaxValue, ((Span<byte>)Word).ToUInt32());
+
+        Assert.Equal((ulong)uint.MaxValue, ((Span<byte>)Word).ToUInt64());
+
+        Assert.Equal(ulong.MaxValue, ((Span<byte>)AllOnes).ToUInt64());
+
+        Assert.Throws<OverflowException>(() => ((Span<byte>)AllOnes).ToUInt32());
+
+        Assert.Throws<OverflowException>(() => ((Span<byte>)(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0 })).ToUInt64());
+
+        Assert.True(((Span<byte>)Word).ToBool());
+
+        Assert.False(((Span<byte>)(new byte[9])).ToBool());
+
+        Assert.False(((Span<byte>)Array.Empty<byte>()).ToBool());
+    }
+
+    [Theory(DisplayName = "An Int32 And An Int64 Written By ToBytes Read Back, Negative Values Included.")]
+    [InlineData(0L)]
+    [InlineData(1L)]
+    [InlineData(-1L)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    [InlineData(-123456789L)]
+    public void NarrowRoundTrip(long Number)
+    {
+        // Arrange
+        var Narrow = (int)Number;
+
+        // Act
+        var Four = Narrow.ToBytes();
+
+        var Eight = Number.ToBytes();
+
+        // Assert
+        Assert.Equal(Narrow, ((Span<byte>)Four).ToInt32());
+
+        Assert.Equal(Number, ((Span<byte>)Eight).ToInt64());
+
+        Assert.Equal(Narrow, ((Span<byte>)(Narrow.ToBytes(IsBigEndian: false))).ToInt32(IsBigEndian: false));
+
+        Assert.Equal(Number, ((Span<byte>)(Number.ToBytes(IsBigEndian: false))).ToInt64(IsBigEndian: false));
     }
 
     [Fact(DisplayName = "ToInt256 Returns An Int256: A Full Word By Its Sign, A Short One Zero-Extended, In Both Byte Orders.")]
