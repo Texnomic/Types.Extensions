@@ -320,6 +320,16 @@ public readonly partial struct Int256
             ? throw Overflow(nameof(UInt256))
             : Value.Bits;
 
+    // The casts in from float, double and decimal have their own operators, so that none goes
+    // through long and loses the value silently.
+
+    // Do not remove one of these three operators alone. Casts that must not compile, such as
+    // (Int256)ULongValue and (Int256)NUIntValue, are rejected only because the
+    // compiler finds the float and decimal operators both applicable and cannot choose
+    // (CS0457). With the decimal operator gone they would compile through float, and with the
+    // float and double operators gone the casts from a floating value would again go through
+    // long and lose the value silently. See docs/decisions/0003-int256.md.
+
     /// <summary>
     /// Converts a <see cref="float"/> by value, as the conversion to <see cref="BigInteger"/>
     /// does: the fraction is dropped (truncation toward zero).
