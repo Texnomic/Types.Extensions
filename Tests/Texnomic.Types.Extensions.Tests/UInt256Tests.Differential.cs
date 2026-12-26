@@ -261,6 +261,100 @@ public sealed partial class UInt256Tests
         }
     }
 
+    [Fact(DisplayName = "Divide And Mod Match BigInteger For Every Combination Of Boundary Limbs.")]
+    public void LimbMatrixDivide()
+    {
+        // Arrange: all 256 values whose four limbs are each 0, 1, 2^63 or 2^64 - 1. Every
+        // dividend width meets every divisor width, with limbs on the carry and estimate
+        // boundaries of long division: 65,280 pairs.
+        var Values = BoundaryLimbValues();
+
+        foreach (var (Left, LeftNumber) in Values)
+        {
+            foreach (var (Right, RightNumber) in Values)
+            {
+                if (RightNumber.IsZero)
+                    continue;
+
+                // Act
+                var Quotient = UInt256.Divide(Left, Right);
+
+                var Remainder = UInt256.Mod(Left, Right);
+
+                // Assert
+                if (Quotient.ToBigInteger() != LeftNumber / RightNumber || Remainder.ToBigInteger() != LeftNumber % RightNumber)
+                    Assert.Fail($"{Left} divided by {Right} gave {Quotient} remainder {Remainder}.");
+            }
+        }
+    }
+
+    [Fact(DisplayName = "AddMod And MulMod Match BigInteger Across Boundary Limbs.")]
+    public void LimbMatrixModular()
+    {
+        // Arrange: every boundary-limb value as the left operand and as the modulus, against
+        // four right operands that keep the sum and product wide: 260,100 triples.
+        var Values = BoundaryLimbValues();
+
+        UInt256[] Rights =
+        [
+            UInt256.MaxValue,
+            Word(SignBit),
+            new UInt256(ulong.MaxValue, 1, 1UL << 63, ulong.MaxValue),
+            new UInt256(1, ulong.MaxValue, ulong.MaxValue, 1UL << 63),
+        ];
+
+        foreach (var (Left, LeftNumber) in Values)
+        {
+            foreach (var Right in Rights)
+            {
+                var RightNumber = Right.ToBigInteger();
+
+                foreach (var (Modulo, ModuloNumber) in Values)
+                {
+                    if (ModuloNumber.IsZero)
+                        continue;
+
+                    // Act
+                    var Sum = UInt256.AddMod(Left, Right, Modulo);
+
+                    var Product = UInt256.MulMod(Left, Right, Modulo);
+
+                    // Assert
+                    if (Sum.ToBigInteger() != (LeftNumber + RightNumber) % ModuloNumber)
+                        Assert.Fail($"AddMod({Left}, {Right}, {Modulo}) gave {Sum}.");
+
+                    if (Product.ToBigInteger() != LeftNumber * RightNumber % ModuloNumber)
+                        Assert.Fail($"MulMod({Left}, {Right}, {Modulo}) gave {Product}.");
+                }
+            }
+        }
+    }
+
+    /// <summary>All 256 values whose four limbs are each 0, 1, 2^63 or 2^64 - 1, with their oracle form.</summary>
+    private static List<(UInt256 Word, BigInteger Number)> BoundaryLimbValues()
+    {
+        ulong[] Limbs = [0, 1, 1UL << 63, ulong.MaxValue];
+
+        var Values = new List<(UInt256 Word, BigInteger Number)>();
+
+        for (var Pattern = 0; Pattern < 256; Pattern++)
+        {
+            var Limb0 = Limbs[Pattern & 3];
+
+            var Limb1 = Limbs[(Pattern >> 2) & 3];
+
+            var Limb2 = Limbs[(Pattern >> 4) & 3];
+
+            var Limb3 = Limbs[(Pattern >> 6) & 3];
+
+            var Number = (new BigInteger(Limb3) << 192) + (new BigInteger(Limb2) << 128) + (new BigInteger(Limb1) << 64) + Limb0;
+
+            Values.Add((new UInt256(Limb0, Limb1, Limb2, Limb3), Number));
+        }
+
+        return Values;
+    }
+
     private static void Differential(string Operation, int OperationSeed, Func<UInt256, UInt256, UInt256> Actual, Func<BigInteger, BigInteger, BigInteger> Expected)
     {
         var Random = new Random(OperationSeed);

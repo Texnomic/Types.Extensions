@@ -475,4 +475,74 @@ public sealed partial class UInt256Tests
             Assert.Equal(UInt256.MaxValue, Negation);
         }
     }
+
+    [Theory(DisplayName = "Divide And Mod Take Every Branch Of Long Division On 64-Bit Limbs.")]
+    [InlineData("800000000000000000000000000000000000000000000000ffffffffffffffff", "80000000000000000000000000000000fffffffffffffffe0000000000000000")]
+    [InlineData("fffffffffffffffe000000000000000200000000000000010000000000000000", "7fffffffffffffff000000000000000100000000000000020000000000000001")]
+    [InlineData("fffffffffffffffffffffffffffffffefffffffffffffffe0000000000000000", "fffffffffffffffffffffffffffffffeffffffffffffffff")]
+    [InlineData("ffffffffffffffff7fffffffffffffff8000000000000000c001138a38ee5e40", "fffffffffffffffffffffffffffffffe0000000000000001")]
+    [InlineData("8000000000000001000000000000000000000000000000000000000000000001", "8000000000000001000000000000000080000000000000010000000000000000")]
+    [InlineData("800000000000000180000000000000017fffffffffffffff0000000000000001", "27fffffffffffffffffffffffffffffff")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "8000000000000001")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "3")]
+    public void DivideLongDivisionBranches(string Left, string Right)
+    {
+        // Arrange: operands found by simulating the division. In order: two that take the
+        // add-back step, two where the remainder's top limb equals the divisor's so the estimate
+        // starts at the largest limb, one with a single quotient limb that still adds back, one
+        // that lowers the estimate in the correction loop, and two with a one-limb divisor.
+        var Dividend = Number(Left);
+
+        var Divisor = Number(Right);
+
+        // Act
+        var Quotient = UInt256.Divide(Word(Left), Word(Right));
+
+        var Remainder = UInt256.Mod(Word(Left), Word(Right));
+
+        // Assert
+        Assert.Equal(Dividend / Divisor, Quotient.ToBigInteger());
+
+        Assert.Equal(Dividend % Divisor, Remainder.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "AddMod Takes Every Branch Of Long Division On A Five-Limb Sum.")]
+    [InlineData("ffffffffffffffffffffffffffffffff8000000000000001f4c984f4a517d465", "fffffffffffffffefffffffffffffffe7f73d49650045660", "100000000000000020000000000000001c3a6da92aeed4c41")]
+    [InlineData("fffffffffffffffefffffffffffffffeda657a26ab4750fbcd4a7cb9bef105f7", "1fffffffffffffffe00000000000000010000000000000000", "80000000000000018000000000000001b903f302aca58190")]
+    [InlineData("800000000000000180000000000000007fffffffffffffffadce0b6662b3ef1e", "fffffffffffffffefffffffffffffffe0000000000000000e9dc344af26bcf21", "10000000000000001")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "8000000000000001")]
+    public void AddModLongDivisionBranches(string Left, string Right, string Modulo)
+    {
+        // Arrange: the sum is 2^256 or more in every row. Two rows take the add-back step, one
+        // has the remainder's top limb equal to the divisor's, and one has a one-limb modulus.
+        var Expected = (Number(Left) + Number(Right)) % Number(Modulo);
+
+        // Act
+        var Result = UInt256.AddMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.True(Number(Left) + Number(Right) >= Modulus);
+
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "MulMod Takes Every Branch Of Long Division On An Eight-Limb Product.")]
+    [InlineData("fffffffffffffffe0000000000000002ffffffffffffffffb69f45dd4d6fd50a", "8000000000000000ffffffffffffffff00000000000000008000000000000001", "fffffffffffffffe0000000000000001a132a39d3683d669")]
+    [InlineData("ffffffffffffffff7fffffffffffffff80000000000000008000000000000000", "8000000000000000000000000000000200000000000000007fffffffffffffff", "1ffffffffffffffffffffffffffffffff")]
+    [InlineData("ffffffffffffffff288e4ea63d880b92d692d8a6bb3b1a908000000000000000", "8000000000000001ffffffffffffffff7fffffffffffffff0000000000000002", "8000000000000001fffffffffffffffe")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "8000000000000001")]
+    public void MulModLongDivisionBranches(string Left, string Right, string Modulo)
+    {
+        // Arrange: the product is 2^256 or more in every row. Two rows take the add-back step,
+        // one has the remainder's top limb equal to the divisor's, and one has a one-limb modulus.
+        var Expected = Number(Left) * Number(Right) % Number(Modulo);
+
+        // Act
+        var Result = UInt256.MulMod(Word(Left), Word(Right), Word(Modulo));
+
+        // Assert
+        Assert.True(Number(Left) * Number(Right) >= Modulus);
+
+        Assert.Equal(Expected, Result.ToBigInteger());
+    }
 }

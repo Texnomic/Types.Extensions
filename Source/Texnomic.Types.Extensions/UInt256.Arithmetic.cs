@@ -281,23 +281,9 @@ public readonly partial struct UInt256
         if (Carry is 0)
             return Mod(Sum, Modulus);
 
-        Span<uint> Numerator = stackalloc uint[WordCount + 1];
+        Span<ulong> Numerator = [Sum.Limb0, Sum.Limb1, Sum.Limb2, Sum.Limb3, 1];
 
-        Span<uint> Denominator = stackalloc uint[WordCount];
-
-        Span<uint> Quotient = stackalloc uint[WordCount + 1];
-
-        Span<uint> Remainder = stackalloc uint[WordCount];
-
-        Sum.CopyWordsTo(Numerator);
-
-        Numerator[WordCount] = 1;
-
-        Modulus.CopyWordsTo(Denominator);
-
-        DivideWords(Numerator, Denominator, Quotient, Remainder);
-
-        return FromWords(Remainder);
+        return DivideLimbs(Numerator, Modulus, []);
     }
 
     /// <summary>
@@ -321,25 +307,7 @@ public readonly partial struct UInt256
             if ((Product[4] | Product[5] | Product[6] | Product[7]) is 0)
                 return Mod(new UInt256(Product[0], Product[1], Product[2], Product[3]), Modulus);
 
-            Span<uint> Numerator = stackalloc uint[WordCount * 2];
-
-            Span<uint> Denominator = stackalloc uint[WordCount];
-
-            Span<uint> Quotient = stackalloc uint[WordCount * 2];
-
-            Span<uint> Remainder = stackalloc uint[WordCount];
-
-            for (var Index = 0; Index < Product.Length; Index++)
-            {
-                Numerator[Index * 2] = (uint)Product[Index];
-                Numerator[(Index * 2) + 1] = (uint)(Product[Index] >> 32);
-            }
-
-            Modulus.CopyWordsTo(Denominator);
-
-            DivideWords(Numerator, Denominator, Quotient, Remainder);
-
-            return FromWords(Remainder);
+            return DivideLimbs(Product, Modulus, []);
         }
     }
 
@@ -349,7 +317,7 @@ public readonly partial struct UInt256
 
     // ───────────────────────────── Limb primitives ─────────────────────────────
 
-    private static UInt256 AddWithCarry(UInt256 Left, UInt256 Right, out ulong Carry)
+    private static UInt256 AddWithCarry(in UInt256 Left, in UInt256 Right, out ulong Carry)
     {
         Carry = 0;
 
@@ -421,19 +389,37 @@ public readonly partial struct UInt256
         }
     }
 
-    private static void MultiplyFull(UInt256 Left, UInt256 Right, Span<ulong> Product)
+    /// <summary>Writes the full 512-bit product as eight little-endian limbs.</summary>
+    private static void MultiplyFull(in UInt256 Left, in UInt256 Right, Span<ulong> Product)
     {
-        Product.Clear();
+        Product[..LimbCount].Clear();
 
-        for (var RightIndex = 0; RightIndex < 4; RightIndex++)
-        {
-            var Multiplier = Right.GetLimb(RightIndex);
-            var Carry = 0UL;
+        MultiplyRow(Left, Right.Limb0, Product);
 
-            for (var LeftIndex = 0; LeftIndex < 4; LeftIndex++)
-                Product[LeftIndex + RightIndex] = MultiplyAdd(Left.GetLimb(LeftIndex), Multiplier, Product[LeftIndex + RightIndex], ref Carry);
+        MultiplyRow(Left, Right.Limb1, Product[1..]);
 
-            Product[RightIndex + 4] = Carry;
-        }
+        MultiplyRow(Left, Right.Limb2, Product[2..]);
+
+        MultiplyRow(Left, Right.Limb3, Product[3..]);
+    }
+
+    /// <summary>
+    /// Adds <c>Left * Multiplier</c> into the first four limbs of <paramref name="Row"/> and
+    /// stores the carry in the fifth.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static void MultiplyRow(in UInt256 Left, ulong Multiplier, Span<ulong> Row)
+    {
+        var Carry = 0UL;
+
+        Row[0] = MultiplyAdd(Left.Limb0, Multiplier, Row[0], ref Carry);
+
+        Row[1] = MultiplyAdd(Left.Limb1, Multiplier, Row[1], ref Carry);
+
+        Row[2] = MultiplyAdd(Left.Limb2, Multiplier, Row[2], ref Carry);
+
+        Row[3] = MultiplyAdd(Left.Limb3, Multiplier, Row[3], ref Carry);
+
+        Row[4] = Carry;
     }
 }
