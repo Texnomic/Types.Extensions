@@ -177,8 +177,9 @@ public readonly partial struct Int256
     // The explicit conversions out of this type check the value in every context, checked or
     // not, as the conversions out of BigInteger do: a value that does not fit throws, and no
     // cast truncates. Each built-in numeric type has its own operator, so that no cast goes
-    // through a wider one and then narrows silently. ToInt32, ToInt64 and ToInt128, and the
-    // generic CreateTruncating, are the ways to keep only the low bits.
+    // through a wider one and then narrows silently. The same holds for the casts in from
+    // float, double and decimal, which would otherwise go through long. ToInt32, ToInt64 and
+    // ToInt128, and the generic CreateTruncating, are the ways to keep only the low bits.
 
     /// <summary>Converts to <see cref="sbyte"/> by value.</summary>
     /// <param name="Value">The value to convert.</param>
@@ -236,6 +237,22 @@ public readonly partial struct Int256
             ? Narrow
             : throw Overflow(nameof(Int64));
 
+    /// <summary>Converts to <see cref="nint"/> by value.</summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is outside the range of <see cref="nint"/> on this process, in any context.</exception>
+    public static explicit operator nint(Int256 Value)
+        => Value.TryToInt64(out var Narrow) && Narrow >= nint.MinValue && Narrow <= nint.MaxValue
+            ? (nint)Narrow
+            : throw Overflow(nameof(IntPtr));
+
+    /// <summary>Converts to <see cref="nuint"/> by value.</summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is negative or above the range of <see cref="nuint"/> on this process, in any context.</exception>
+    public static explicit operator nuint(Int256 Value)
+        => Value.TryToUInt64(out var Narrow) && Narrow <= nuint.MaxValue
+            ? (nuint)Narrow
+            : throw Overflow(nameof(UIntPtr));
+
     /// <summary>Converts to <see cref="ulong"/> by value.</summary>
     /// <param name="Value">The value to convert.</param>
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or above the range of <see cref="ulong"/>, in any context.</exception>
@@ -257,14 +274,22 @@ public readonly partial struct Int256
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or above the range of <see cref="UInt128"/>, in any context.</exception>
     public static explicit operator UInt128(Int256 Value)
         => (Value.Bits >> 128).IsZero
-            ? unchecked((UInt128)Value.Bits)
+            ? Value.Bits.ToUInt128()
             : throw Overflow(nameof(UInt128));
 
-    /// <summary>Converts to the nearest <see cref="float"/>, as the conversion from <see cref="BigInteger"/> does. Allocates.</summary>
+    /// <summary>
+    /// Converts to <see cref="float"/> as the conversion from <see cref="BigInteger"/> does: the
+    /// nearest representable value, which is infinity for a magnitude beyond the range of
+    /// <see cref="float"/> (about 3.4e38). Never throws. Allocates.
+    /// </summary>
     /// <param name="Value">The value to convert.</param>
     public static explicit operator float(Int256 Value) => (float)Value.ToBigInteger();
 
-    /// <summary>Converts to the nearest <see cref="double"/>, as the conversion from <see cref="BigInteger"/> does. Allocates.</summary>
+    /// <summary>
+    /// Converts to the nearest <see cref="double"/>, as the conversion from
+    /// <see cref="BigInteger"/> does. Every value of this type is within the range of
+    /// <see cref="double"/>, so the result is finite. Never throws. Allocates.
+    /// </summary>
     /// <param name="Value">The value to convert.</param>
     public static explicit operator double(Int256 Value) => (double)Value.ToBigInteger();
 
@@ -294,6 +319,30 @@ public readonly partial struct Int256
         => Value.IsNegative
             ? throw Overflow(nameof(UInt256))
             : Value.Bits;
+
+    /// <summary>
+    /// Converts a <see cref="float"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is not a number, is infinite, or is outside the range -2^255 to 2^255 - 1 once truncated, in any context.</exception>
+    public static explicit operator Int256(float Value) => FromBigInteger((BigInteger)Value);
+
+    /// <summary>
+    /// Converts a <see cref="double"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is not a number, is infinite, or is outside the range -2^255 to 2^255 - 1 once truncated, in any context.</exception>
+    public static explicit operator Int256(double Value) => FromBigInteger((BigInteger)Value);
+
+    /// <summary>
+    /// Converts a <see cref="decimal"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is outside the range -2^255 to 2^255 - 1 once truncated, in any context.</exception>
+    public static explicit operator Int256(decimal Value) => FromBigInteger((BigInteger)Value);
 
     /// <summary>Converts a <see cref="BigInteger"/> in the range -2^255 to 2^255 - 1.</summary>
     /// <param name="Value">The value to convert.</param>
@@ -340,19 +389,19 @@ public readonly partial struct Int256
     /// Returns the low 32 bits as a signed integer, discarding the rest: this truncates and
     /// never throws, where the cast to <see cref="int"/> throws for a value that does not fit.
     /// </summary>
-    public int ToInt32() => unchecked((int)(ulong)Bits);
+    public int ToInt32() => unchecked((int)Bits.ToUInt64());
 
     /// <summary>
     /// Returns the low 64 bits as a signed integer, discarding the rest: this truncates and
     /// never throws, where the cast to <see cref="long"/> throws for a value that does not fit.
     /// </summary>
-    public long ToInt64() => unchecked((long)(ulong)Bits);
+    public long ToInt64() => unchecked((long)Bits.ToUInt64());
 
     /// <summary>
     /// Returns the low 128 bits as a signed integer, discarding the rest: this truncates and
     /// never throws, where the cast to <see cref="Int128"/> throws for a value that does not fit.
     /// </summary>
-    public Int128 ToInt128() => unchecked((Int128)(UInt128)Bits);
+    public Int128 ToInt128() => unchecked((Int128)Bits.ToUInt128());
 
     /// <summary>Converts to a <see cref="BigInteger"/>. Never loses information.</summary>
     public BigInteger ToBigInteger() => Bits.ToSignedBigInteger();
@@ -366,7 +415,7 @@ public readonly partial struct Int256
 
     private bool TryToUInt64(out ulong Result)
     {
-        Result = unchecked((ulong)Bits);
+        Result = Bits.ToUInt64();
 
         return (Bits >> 64).IsZero;
     }

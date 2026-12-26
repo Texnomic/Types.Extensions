@@ -209,6 +209,33 @@ public readonly partial struct UInt256
             ? Value.Lower
             : throw new OverflowException($"The Value Does Not Fit In A {nameof(UInt128)}.");
 
+    // The casts in from float, double and decimal have their own operators, so that none goes
+    // through ulong and loses the value silently.
+
+    /// <summary>
+    /// Converts a <see cref="float"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is not a number, is infinite, or is outside the range 0 to 2^256 - 1 once truncated, in any context.</exception>
+    public static explicit operator UInt256(float Value) => FromBigInteger((BigInteger)Value);
+
+    /// <summary>
+    /// Converts a <see cref="double"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is not a number, is infinite, or is outside the range 0 to 2^256 - 1 once truncated, in any context.</exception>
+    public static explicit operator UInt256(double Value) => FromBigInteger((BigInteger)Value);
+
+    /// <summary>
+    /// Converts a <see cref="decimal"/> by value, as the conversion to <see cref="BigInteger"/>
+    /// does: the fraction is dropped (truncation toward zero).
+    /// </summary>
+    /// <param name="Value">The value to convert.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is outside the range 0 to 2^256 - 1 once truncated, in any context.</exception>
+    public static explicit operator UInt256(decimal Value) => FromBigInteger((BigInteger)Value);
+
     /// <summary>Converts a <see cref="BigInteger"/> in the range 0 to 2^256 - 1.</summary>
     /// <param name="Value">The value to convert.</param>
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or needs more than 256 bits.</exception>

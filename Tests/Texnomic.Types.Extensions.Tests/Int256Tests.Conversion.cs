@@ -111,6 +111,12 @@ public sealed partial class Int256Tests
             AssertCast(Number, () => (double)Number, () => unchecked((double)Value), () => checked((double)Value));
 
             AssertCast(Number, () => (float)Number, () => unchecked((float)Value), () => checked((float)Value));
+
+            AssertCast(Number, () => (nint)Number, () => unchecked((nint)Value), () => checked((nint)Value));
+
+            AssertCast(Number, () => (nuint)Number, () => unchecked((nuint)Value), () => checked((nuint)Value));
+
+            AssertCast(Number, () => (char)Number, () => unchecked((char)Value), () => checked((char)Value));
         }
     }
 
@@ -770,5 +776,77 @@ public sealed partial class Int256Tests
 
         if (Unchecked().Equals(Expected) is false || Checked().Equals(Expected) is false)
             Assert.Fail($"({typeof(TTarget).Name}){Number} did not give {Expected}.");
+    }
+
+    [Fact(DisplayName = "A Cast In From Double, Float Or Decimal Truncates Toward Zero As BigInteger Does, And Throws For NaN, Infinity Or A Value Out Of Range.")]
+    public void FloatingCastsIn()
+    {
+        // Arrange
+        var Random = new Random(3501);
+
+        List<double> Doubles =
+        [
+            0.0, -0.0, 0.5, -0.5, 1.9, -1.9, 1e30, -1e30, 9223372036854775808.0, 18446744073709551616.0, -9223372036854777856.0,
+            Math.Pow(2, 255), -Math.Pow(2, 255), Math.BitDecrement(Math.Pow(2, 255)), Math.BitDecrement(-Math.Pow(2, 255)),
+            Math.Pow(2, 256), Math.BitDecrement(Math.Pow(2, 256)), -Math.Pow(2, 256),
+            double.MaxValue, double.MinValue, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity,
+        ];
+
+        for (var Iteration = 0; Iteration < 5000; Iteration++)
+            Doubles.Add((Random.NextDouble() - 0.5) * Math.Pow(2, Random.Next(-10, 262)));
+
+        decimal[] Decimals = [0m, 0.5m, -0.5m, 1.9m, -1.9m, 123456789.987654321m, -123456789.987654321m, decimal.MaxValue, decimal.MinValue, decimal.One, decimal.MinusOne];
+
+        // Assert
+        foreach (var Source in Doubles)
+        {
+            AssertCastIn($"double {Source:R}", () => (BigInteger)Source, () => unchecked((Int256)Source).ToBigInteger(), () => checked((Int256)Source).ToBigInteger());
+
+            var Single = (float)Source;
+
+            AssertCastIn($"float {Single:R}", () => (BigInteger)Single, () => unchecked((Int256)Single).ToBigInteger(), () => checked((Int256)Single).ToBigInteger());
+        }
+
+        foreach (var Source in Decimals)
+            AssertCastIn($"decimal {Source}", () => (BigInteger)Source, () => unchecked((Int256)Source).ToBigInteger(), () => checked((Int256)Source).ToBigInteger());
+    }
+
+    /// <summary>
+    /// The cast in must give what the same cast into BigInteger gives when that is in range,
+    /// and throw OverflowException where BigInteger's cast throws or its result is out of
+    /// range, in a checked and in an unchecked context alike.
+    /// </summary>
+    private static void AssertCastIn(string What, Func<BigInteger> Oracle, Func<BigInteger> Unchecked, Func<BigInteger> Checked)
+    {
+        BigInteger? Expected;
+
+        try
+        {
+            var Wide = Oracle();
+
+            Expected = Wide >= Min && Wide <= Max
+                ? Wide
+                : null;
+        }
+        catch (OverflowException)
+        {
+            Expected = null;
+        }
+
+        foreach (var Cast in (Func<BigInteger>[])[Unchecked, Checked])
+        {
+            try
+            {
+                var Result = Cast();
+
+                if (Expected is null || Result != Expected)
+                    Assert.Fail($"The cast in of {What} gave {Result}, expected {(Expected is null ? "OverflowException" : $"{Expected}")}.");
+            }
+            catch (OverflowException)
+            {
+                if (Expected is not null)
+                    Assert.Fail($"The cast in of {What} threw, expected {Expected}.");
+            }
+        }
     }
 }
