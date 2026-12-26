@@ -6,7 +6,7 @@ public readonly partial struct UInt256
     /// Divides two values whose divisor is known to be non-zero, taking the hardware and
     /// <see cref="UInt128"/> paths where the operands are small enough.
     /// </summary>
-    private static void DivideRemainder(UInt256 Dividend, UInt256 Divisor, out UInt256 Quotient, out UInt256 Remainder)
+    private static void DivideRemainder(in UInt256 Dividend, in UInt256 Divisor, out UInt256 Quotient, out UInt256 Remainder)
     {
         if (Dividend.FitsUInt64 && Divisor.FitsUInt64)
         {
@@ -39,174 +39,278 @@ public readonly partial struct UInt256
             return;
         }
 
-        Span<uint> NumeratorWords = stackalloc uint[WordCount];
+        Span<ulong> NumeratorLimbs = [Dividend.Limb0, Dividend.Limb1, Dividend.Limb2, Dividend.Limb3];
 
-        Span<uint> DenominatorWords = stackalloc uint[WordCount];
+        Span<ulong> QuotientLimbs = stackalloc ulong[LimbCount];
 
-        Span<uint> QuotientWords = stackalloc uint[WordCount];
+        Remainder = DivideLimbs(NumeratorLimbs, Divisor, QuotientLimbs);
 
-        Span<uint> RemainderWords = stackalloc uint[WordCount];
-
-        Dividend.CopyWordsTo(NumeratorWords);
-
-        Divisor.CopyWordsTo(DenominatorWords);
-
-        DivideWords(NumeratorWords, DenominatorWords, QuotientWords, RemainderWords);
-
-        Quotient = FromWords(QuotientWords);
-
-        Remainder = FromWords(RemainderWords);
+        Quotient = new UInt256(QuotientLimbs[0], QuotientLimbs[1], QuotientLimbs[2], QuotientLimbs[3]);
     }
 
     /// <summary>
-    /// Long division on little-endian 32-bit words (Knuth, The Art of Computer Programming,
-    /// volume 2, algorithm D). 32-bit words keep every two-word-by-one-word step inside a
-    /// hardware 64-bit division.
+    /// Long division of a little-endian number of up to eight 64-bit limbs by a non-zero
+    /// divisor (Knuth, The Art of Computer Programming, volume 2, algorithm D). Returns the
+    /// remainder, and writes the quotient to <paramref name="Quotient"/> unless that span is
+    /// empty, which is how the modular operations skip it.
     /// </summary>
-    /// <param name="Numerator">Up to 16 words.</param>
-    /// <param name="Denominator">Up to 8 words, not all zero.</param>
-    /// <param name="Quotient">At least as long as <paramref name="Numerator"/>.</param>
-    /// <param name="Remainder">At least as long as <paramref name="Denominator"/>.</param>
-    private static void DivideWords(ReadOnlySpan<uint> Numerator, ReadOnlySpan<uint> Denominator, Span<uint> Quotient, Span<uint> Remainder)
+    /// <remarks>
+    /// <para>
+    /// Each quotient limb is estimated without a hardware division. The divisor's top limb is
+    /// normalised and inverted once (<see cref="Reciprocal"/>), and every estimate is then two
+    /// multiplications (<see cref="DivideTwoLimbs(ulong, ulong, ulong, ulong, out ulong)"/>). Only 64-bit multiplication with a
+    /// 128-bit product is needed, so the same code runs on every processor.
+    /// </para>
+    /// <para>
+    /// Locals are not zeroed: every element of the working buffers is written before it is read.
+    /// </para>
+    /// </remarks>
+    [SkipLocalsInit]
+    private static UInt256 DivideLimbs(ReadOnlySpan<ulong> Numerator, in UInt256 Divisor, Span<ulong> Quotient)
     {
         unchecked
         {
             Quotient.Clear();
 
-            Remainder.Clear();
+            var NumeratorLength = Numerator.Length;
 
-            var NumeratorLength = SignificantLength(Numerator);
+            while (NumeratorLength > 0 && Numerator[NumeratorLength - 1] is 0)
+                NumeratorLength--;
 
-            var DenominatorLength = SignificantLength(Denominator);
+            var DivisorLength = LimbCount - (Divisor.CountLeadingZeros() >> 6);
 
-            if (NumeratorLength < DenominatorLength)
+            Span<ulong> Rests = stackalloc ulong[LimbCount];
+
+            Rests.Clear();
+
+            // A numerator shorter than the divisor is its own remainder, and fits four limbs.
+            if (NumeratorLength < DivisorLength)
             {
-                Numerator[..NumeratorLength].CopyTo(Remainder);
+                Numerator[..NumeratorLength].CopyTo(Rests);
 
-                return;
+                return new UInt256(Rests[0], Rests[1], Rests[2], Rests[3]);
             }
 
-            if (DenominatorLength is 1)
-            {
-                var Divisor = (ulong)Denominator[0];
+            // Normalise: shift both operands left until the divisor's top bit is set. The
+            // reciprocal needs that, and it keeps each quotient estimate at most two too large.
+            var Shift = BitOperations.LeadingZeroCount(Divisor.GetLimb(DivisorLength - 1));
 
-                var Rest = 0UL;
+            Span<ulong> Divisors = stackalloc ulong[LimbCount];
 
-                for (var Index = NumeratorLength - 1; Index >= 0; Index--)
-                {
-                    var Current = (Rest << 32) | Numerator[Index];
+            Span<ulong> Working = stackalloc ulong[(LimbCount * 2) + 1];
 
-                    Quotient[Index] = (uint)(Current / Divisor);
-                    Rest = Current % Divisor;
-                }
+            for (var Index = DivisorLength - 1; Index > 0; Index--)
+                Divisors[Index] = ShiftLimbPairLeft(Divisor.GetLimb(Index), Divisor.GetLimb(Index - 1), Shift);
 
-                Remainder[0] = (uint)Rest;
+            Divisors[0] = Divisor.Limb0 << Shift;
 
-                return;
-            }
-
-            // Normalise: shift both operands left until the divisor's top bit is set, so each
-            // quotient estimate is at most two too large.
-            var Shift = BitOperations.LeadingZeroCount(Denominator[DenominatorLength - 1]);
-
-            Span<uint> Divisors = stackalloc uint[WordCount];
-
-            Span<uint> Working = stackalloc uint[(WordCount * 2) + 1];
-
-            for (var Index = DenominatorLength - 1; Index > 0; Index--)
-                Divisors[Index] = ShiftPairLeft(Denominator[Index], Denominator[Index - 1], Shift);
-
-            Divisors[0] = Denominator[0] << Shift;
-
-            Working[NumeratorLength] = ShiftPairLeft(0, Numerator[NumeratorLength - 1], Shift);
+            Working[NumeratorLength] = ShiftLimbPairLeft(0, Numerator[NumeratorLength - 1], Shift);
 
             for (var Index = NumeratorLength - 1; Index > 0; Index--)
-                Working[Index] = ShiftPairLeft(Numerator[Index], Numerator[Index - 1], Shift);
+                Working[Index] = ShiftLimbPairLeft(Numerator[Index], Numerator[Index - 1], Shift);
 
             Working[0] = Numerator[0] << Shift;
 
-            var Top = (ulong)Divisors[DenominatorLength - 1];
+            var Top = Divisors[DivisorLength - 1];
 
-            var Second = (ulong)Divisors[DenominatorLength - 2];
+            // The reciprocal costs one division, so it pays only when there are at least two
+            // quotient limbs to estimate. A single limb is divided directly. (The one-limb
+            // divisor path below always uses the reciprocal.)
+            var Single = DivisorLength > 1 && NumeratorLength == DivisorLength;
 
-            for (var Position = NumeratorLength - DenominatorLength; Position >= 0; Position--)
+            var Inverse = Single
+                ? 0UL
+                : Reciprocal(Top);
+
+            if (DivisorLength is 1)
             {
-                // Estimate one quotient word from the top two words of the running remainder.
-                var Leading = ((ulong)Working[Position + DenominatorLength] << 32) | Working[Position + DenominatorLength - 1];
+                // One-limb divisor: plain short division, the running remainder is one limb.
+                var Rest = Working[NumeratorLength];
 
-                var Estimate = Leading / Top;
-                var Rest = Leading % Top;
-
-                while (Estimate > uint.MaxValue || Estimate * Second > ((Rest << 32) | Working[Position + DenominatorLength - 2]))
+                for (var Index = NumeratorLength - 1; Index >= 0; Index--)
                 {
+                    var Digit = DivideTwoLimbs(Rest, Working[Index], Top, Inverse, out Rest);
+
+                    if (Index < Quotient.Length)
+                        Quotient[Index] = Digit;
+                }
+
+                return new UInt256(Rest >> Shift);
+            }
+
+            var Second = Divisors[DivisorLength - 2];
+
+            for (var Position = NumeratorLength - DivisorLength; Position >= 0; Position--)
+            {
+                var High = Working[Position + DivisorLength];
+                var Low = Working[Position + DivisorLength - 1];
+                var Next = Working[Position + DivisorLength - 2];
+
+                // Estimate one quotient limb from the top two limbs of the running remainder.
+                // The remainder's top limb never exceeds the divisor's; when they are equal the
+                // true digit would overflow, so the estimate starts at the largest limb. Settled
+                // means the rest no longer fits a limb, at which point the estimate is close
+                // enough for the subtraction below.
+                ulong Estimate;
+                ulong Rest;
+                bool Settled;
+
+                if (High >= Top)
+                {
+                    Estimate = ulong.MaxValue;
+                    Rest = Low + Top;
+                    Settled = Rest < Low;
+                }
+                else
+                {
+                    Estimate = Single
+                        ? DivideTwoLimbs(High, Low, Top, out Rest)
+                        : DivideTwoLimbs(High, Low, Top, Inverse, out Rest);
+
+                    Settled = false;
+                }
+
+                while (Settled is false)
+                {
+                    var CheckHigh = Math.BigMul(Estimate, Second, out var CheckLow);
+
+                    if (CheckHigh < Rest || (CheckHigh == Rest && CheckLow <= Next))
+                        break;
+
                     Estimate--;
                     Rest += Top;
-
-                    if (Rest > uint.MaxValue)
-                        break;
+                    Settled = Rest < Top;
                 }
 
                 // Multiply and subtract: Working[Position..] -= Estimate * Divisors.
-                var Borrow = 0L;
-                long Difference;
+                var Carry = 0UL;
 
-                for (var Index = 0; Index < DenominatorLength; Index++)
+                for (var Index = 0; Index < DivisorLength; Index++)
                 {
-                    var Product = Estimate * Divisors[Index];
+                    var ProductHigh = Math.BigMul(Estimate, Divisors[Index], out var ProductLow);
 
-                    Difference = Working[Index + Position] - Borrow - (long)(Product & uint.MaxValue);
+                    ProductLow += Carry;
+                    ProductHigh += ProductLow < Carry ? 1UL : 0UL;
 
-                    Working[Index + Position] = (uint)Difference;
+                    var Current = Working[Index + Position];
 
-                    Borrow = (long)(Product >> 32) - (Difference >> 32);
+                    Working[Index + Position] = Current - ProductLow;
+
+                    Carry = ProductHigh + (Current < ProductLow ? 1UL : 0UL);
                 }
 
-                Difference = Working[Position + DenominatorLength] - Borrow;
+                var Last = Working[Position + DivisorLength];
 
-                Working[Position + DenominatorLength] = (uint)Difference;
+                Working[Position + DivisorLength] = Last - Carry;
 
                 // The estimate was one too large: add the divisor back.
-                if (Difference < 0)
+                if (Last < Carry)
                 {
                     Estimate--;
 
-                    var Carry = 0UL;
+                    var AddCarry = 0UL;
 
-                    for (var Index = 0; Index < DenominatorLength; Index++)
-                    {
-                        var Sum = (ulong)Working[Index + Position] + Divisors[Index] + Carry;
+                    for (var Index = 0; Index < DivisorLength; Index++)
+                        Working[Index + Position] = AddLimb(Working[Index + Position], Divisors[Index], ref AddCarry);
 
-                        Working[Index + Position] = (uint)Sum;
-
-                        Carry = Sum >> 32;
-                    }
-
-                    Working[Position + DenominatorLength] += (uint)Carry;
+                    Working[Position + DivisorLength] += AddCarry;
                 }
 
-                Quotient[Position] = (uint)Estimate;
+                if (Position < Quotient.Length)
+                    Quotient[Position] = Estimate;
             }
 
-            for (var Index = 0; Index < DenominatorLength; Index++)
-                Remainder[Index] = (uint)((((ulong)Working[Index + 1] << 32) | Working[Index]) >> Shift);
+            for (var Index = 0; Index < DivisorLength; Index++)
+                Rests[Index] = ShiftLimbPairRight(Working[Index + 1], Working[Index], Shift);
+
+            return new UInt256(Rests[0], Rests[1], Rests[2], Rests[3]);
         }
     }
 
     /// <summary>
-    /// Returns the upper word of the two-word value <c>High:Low</c> shifted left by
-    /// <paramref name="Shift"/> bits (0 to 31).
+    /// Returns the reciprocal of a normalised divisor (top bit set):
+    /// <c>floor((2^128 - 1) / Divisor) - 2^64</c>. This is the one true division of a long
+    /// division; <see cref="DivideTwoLimbs(ulong, ulong, ulong, ulong, out ulong)"/> uses the result for every quotient limb.
     /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
-    private static uint ShiftPairLeft(uint High, uint Low, int Shift)
-        => unchecked((uint)(((((ulong)High << 32) | Low) << Shift) >> 32));
+    private static ulong Reciprocal(ulong Divisor)
+        => unchecked((ulong)(new UInt128(~Divisor, ulong.MaxValue) / Divisor));
 
-    private static int SignificantLength(ReadOnlySpan<uint> Words)
+    /// <summary>
+    /// Divides the two-limb value <c>High:Low</c> by a normalised divisor using its
+    /// <see cref="Reciprocal"/>, where <paramref name="High"/> is smaller than the divisor so
+    /// the quotient fits one limb.
+    /// </summary>
+    /// <remarks>
+    /// Algorithm 4 of Niels Möller and Torbjörn Granlund, "Improved Division by Invariant
+    /// Integers", IEEE Transactions on Computers 60 (2011): a multiplication by the reciprocal
+    /// gives a quotient that is at most one off in either direction, and two comparisons fix it.
+    /// </remarks>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong DivideTwoLimbs(ulong High, ulong Low, ulong Divisor, ulong Inverse, out ulong Rest)
     {
-        var Length = Words.Length;
+        unchecked
+        {
+            var Digit = Math.BigMul(Inverse, High, out var Fraction);
 
-        while (Length > 0 && Words[Length - 1] is 0)
-            Length--;
+            Fraction += Low;
+            Digit += High + 1 + (Fraction < Low ? 1UL : 0UL);
 
-        return Length;
+            var Candidate = Low - (Digit * Divisor);
+
+            if (Candidate > Fraction)
+            {
+                Digit--;
+                Candidate += Divisor;
+            }
+
+            if (Candidate >= Divisor)
+            {
+                Digit++;
+                Candidate -= Divisor;
+            }
+
+            Rest = Candidate;
+
+            return Digit;
+        }
     }
+
+    /// <summary>
+    /// Divides the two-limb value <c>High:Low</c> by <paramref name="Divisor"/> with one true
+    /// division, where <paramref name="High"/> is smaller than the divisor so the quotient
+    /// fits one limb. Used when a long division has a single quotient limb.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong DivideTwoLimbs(ulong High, ulong Low, ulong Divisor, out ulong Rest)
+    {
+        unchecked
+        {
+            var Digit = (ulong)(new UInt128(High, Low) / Divisor);
+
+            Rest = Low - (Digit * Divisor);
+
+            return Digit;
+        }
+    }
+
+    /// <summary>
+    /// Returns the upper limb of the two-limb value <c>High:Low</c> shifted left by
+    /// <paramref name="Shift"/> bits (0 to 63).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ShiftLimbPairLeft(ulong High, ulong Low, int Shift)
+        => Shift is 0
+            ? High
+            : (High << Shift) | (Low >> (64 - Shift));
+
+    /// <summary>
+    /// Returns the lower limb of the two-limb value <c>High:Low</c> shifted right by
+    /// <paramref name="Shift"/> bits (0 to 63).
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static ulong ShiftLimbPairRight(ulong High, ulong Low, int Shift)
+        => Shift is 0
+            ? Low
+            : (Low >> Shift) | (High << (64 - Shift));
 }

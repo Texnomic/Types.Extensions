@@ -41,7 +41,7 @@ public readonly partial struct UInt256
 
     private const int BitCount = 256;
 
-    private const int WordCount = 8;
+    private const int LimbCount = 4;
 
     private readonly ulong Limb0;
 
@@ -278,33 +278,4 @@ public readonly partial struct UInt256
                 : Limb2 is not 0
                     ? 128 + BitOperations.TrailingZeroCount(Limb2)
                     : 192 + BitOperations.TrailingZeroCount(Limb3);
-
-    private void CopyWordsTo(Span<uint> Destination)
-    {
-        unchecked
-        {
-            Destination[0] = (uint)Limb0;
-
-            Destination[1] = (uint)(Limb0 >> 32);
-
-            Destination[2] = (uint)Limb1;
-
-            Destination[3] = (uint)(Limb1 >> 32);
-
-            Destination[4] = (uint)Limb2;
-
-            Destination[5] = (uint)(Limb2 >> 32);
-
-            Destination[6] = (uint)Limb3;
-
-            Destination[7] = (uint)(Limb3 >> 32);
-        }
-    }
-
-    private static UInt256 FromWords(ReadOnlySpan<uint> Words)
-        => new(
-            Words[0] | ((ulong)Words[1] << 32),
-            Words[2] | ((ulong)Words[3] << 32),
-            Words[4] | ((ulong)Words[5] << 32),
-            Words[6] | ((ulong)Words[7] << 32));
 }
