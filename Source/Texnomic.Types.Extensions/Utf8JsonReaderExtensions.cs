@@ -17,7 +17,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToBigInteger().ToBigDecimal();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"Hexadecimal Quantity", Error);
             }
@@ -32,7 +32,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToBigInteger().ToBigDecimal(Denominator);
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"Hexadecimal Quantity", Error);
             }
@@ -59,7 +59,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return ReadHexUInt256(Reader);
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"{nameof(UInt256)} Quantity", Error);
             }
@@ -81,7 +81,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToUInt64();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"{nameof(UInt64)} Quantity", Error);
             }
@@ -95,7 +95,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToInt64();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"{nameof(Int64)} Quantity", Error);
             }
@@ -109,7 +109,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToUInt32();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"{nameof(UInt32)} Quantity", Error);
             }
@@ -123,7 +123,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetHexBytes().ToInt32();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"{nameof(Int32)} Quantity", Error);
             }
@@ -139,7 +139,7 @@ public static class Utf8JsonReaderExtensions
             {
                 return Reader.GetStringOptimized().HexToBytes();
             }
-            catch (Exception Error) when (Error is not JsonException)
+            catch (Exception Error) when (IsMalformed(Error))
             {
                 throw Malformed($"Hexadecimal Byte String", Error);
             }
@@ -157,6 +157,19 @@ public static class Utf8JsonReaderExtensions
     /// deserialization, where callers catch <see cref="JsonException"/>; System.Text.Json does
     /// not wrap exceptions thrown by code outside its own reader.
     /// </summary>
+    /// <summary>
+    /// Whether an exception means the JSON value itself is bad: not hexadecimal, too long, too
+    /// large for the target type, too short to hold the prefix, or the wrong kind of token.
+    /// The list is explicit so that anything else, a bug in this library included, is not
+    /// reported as malformed input.
+    /// </summary>
+    private static bool IsMalformed(Exception Error)
+        => Error is FormatException
+            or OverflowException
+            or ArgumentException
+            or IndexOutOfRangeException
+            or InvalidOperationException;
+
     private static JsonException Malformed(string Kind, Exception Error)
         => new($"The JSON Value Is Not A {Kind}: {Error.Message}", Error);
 
