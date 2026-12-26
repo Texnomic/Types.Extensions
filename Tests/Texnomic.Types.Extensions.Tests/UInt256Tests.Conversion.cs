@@ -368,4 +368,44 @@ public sealed partial class UInt256Tests
         // Assert: four 64-bit limbs and nothing else, so arrays and spans of words are dense.
         Assert.Equal(32, Unsafe.SizeOf<UInt256>());
     }
+
+    [Theory(DisplayName = "ToInt32Saturating Keeps Values That Fit And Gives The Largest Int For The Rest.")]
+    [InlineData("0", 0)]
+    [InlineData("1", 1)]
+    [InlineData("ff", 255)]
+    [InlineData("100", 256)]
+    [InlineData("7ffffffe", int.MaxValue - 1)]
+    [InlineData("7fffffff", int.MaxValue)]
+    [InlineData("80000000", int.MaxValue)]
+    [InlineData("ffffffff", int.MaxValue)]
+    [InlineData("100000000", int.MaxValue)]
+    [InlineData("ffffffffffffffff", int.MaxValue)]
+    [InlineData("10000000000000000", int.MaxValue)]
+    [InlineData("10000000000000001", int.MaxValue)]
+    [InlineData("100000000000000000000000000000000", int.MaxValue)]
+    [InlineData("1000000000000000000000000000000000000000000000000", int.MaxValue)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", int.MaxValue)]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", int.MaxValue)]
+    public void ToInt32SaturatingBoundaries(string Value, int Expected)
+    {
+        // Act
+        var Converted = Word(Value).ToInt32Saturating();
+
+        // Assert
+        Assert.Equal(Expected, Converted);
+    }
+
+    [Theory(DisplayName = "ToInt32Saturating Is Never Negative And Never Below The Value.")]
+    [MemberData(nameof(Edges))]
+    public void ToInt32SaturatingBounds(string Value)
+    {
+        // Arrange
+        var Expected = BigInteger.Min(Number(Value), int.MaxValue);
+
+        // Act
+        var Converted = Word(Value).ToInt32Saturating();
+
+        // Assert
+        Assert.Equal(Expected, new BigInteger(Converted));
+    }
 }

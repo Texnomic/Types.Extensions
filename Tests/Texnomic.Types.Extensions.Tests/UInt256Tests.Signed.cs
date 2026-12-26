@@ -114,7 +114,7 @@ public sealed partial class UInt256Tests
         var Expected = ExtendSign(Number(Value), ByteIndex);
 
         // Act
-        var Extended = UInt256.SignExtend(new UInt256((ulong)ByteIndex), Word(Value));
+        var Extended = UInt256.SignExtend(ByteIndex, Word(Value));
 
         // Assert
         Assert.Equal(Expected, Extended.ToBigInteger());
@@ -131,19 +131,20 @@ public sealed partial class UInt256Tests
     [InlineData(8, "8000000000000000", "8000000000000000")]
     [InlineData(30, "80000000000000000000000000000000000000000000000000000000000000", "ff80000000000000000000000000000000000000000000000000000000000000")]
     [InlineData(31, "8000000000000000000000000000000000000000000000000000000000000000", "8000000000000000000000000000000000000000000000000000000000000000")]
-    public void SignExtendKnownAnswers(ulong ByteIndex, string Value, string Expected)
+    public void SignExtendKnownAnswers(int ByteIndex, string Value, string Expected)
     {
         // Act
-        var Extended = UInt256.SignExtend(new UInt256(ByteIndex), Word(Value));
+        var Extended = UInt256.SignExtend(ByteIndex, Word(Value));
 
         // Assert
         Assert.Equal(Word(Expected), Extended);
     }
 
-    [Fact(DisplayName = "SignExtend Has One Signature: Two Words, Index First.")]
+    [Fact(DisplayName = "SignExtend Has One Signature: An Int Index, Then The Word.")]
     public void SignExtendSingleSignature()
     {
-        // Arrange: the public surface is pinned so that a change to it is a deliberate one.
+        // Arrange: with an int index and a word value a swapped call does not compile
+        // (UInt256.SignExtend(Value, 0) is error CS1503), so the shape is pinned.
         var Methods = typeof(UInt256).GetMethods().Where(Method => Method.Name is nameof(UInt256.SignExtend)).ToArray();
 
         // Act
@@ -152,65 +153,55 @@ public sealed partial class UInt256Tests
         // Assert
         Assert.Equal(["ByteIndex", "Value"], Parameters.Select(Parameter => Parameter.Name));
 
-        Assert.All(Parameters, Parameter => Assert.Equal(typeof(UInt256), Parameter.ParameterType));
-    }
-
-    [Fact(DisplayName = "Known Hazard: A Swapped SignExtend Call With A Literal Index Compiles And Gives A Wrong Word.")]
-    public void SignExtendSwappedLiteralHazard()
-    {
-        // Arrange: this pins a known hazard, not a feature. Both parameters are UInt256 and
-        // integer values convert to UInt256 implicitly, so (Value, 0) compiles and is read as
-        // (ByteIndex: Value, Value: 0). Removing the int-index overload did not remove this.
-        var Value = new UInt256(0x80);
-
-        byte Index = 0;
-
-        // Act
-        var Intended = UInt256.SignExtend(0, Value);
-
-        var SwappedLiteral = UInt256.SignExtend(Value, 0);
-
-        var SwappedByte = UInt256.SignExtend(Value, Index);
-
-        // Assert: 0x80 extended from byte 0 is all ones above bit 7; 0 extended from byte 128 is 0.
-        Assert.Equal(Negative(0x80), Intended);
-
-        Assert.Equal(UInt256.Zero, SwappedLiteral);
-
-        Assert.Equal(UInt256.Zero, SwappedByte);
+        Assert.Equal([typeof(int), typeof(UInt256)], Parameters.Select(Parameter => Parameter.ParameterType));
     }
 
     [Fact(DisplayName = "SignExtend Reads Its First Argument As The Index, Not The Value.")]
     public void SignExtendArgumentOrder()
     {
         // Arrange: byte 0 of 0x80 has its sign bit set, so extending 0x80 from index 0 fills
-        // with ones, while extending 0 from index 0x80 leaves 0.
+        // with ones.
         var Value = new UInt256(0x80);
 
         // Act
-        var Extended = UInt256.SignExtend(UInt256.Zero, Value);
-
-        var FromLiteral = UInt256.SignExtend(0, Value);
+        var Extended = UInt256.SignExtend(0, Value);
 
         // Assert
         Assert.Equal(Negative(0x80), Extended);
-
-        Assert.Equal(Extended, FromLiteral);
     }
 
-    [Fact(DisplayName = "SignExtend Leaves The Value Unchanged For An Index Beyond 64 Bits.")]
-    public void SignExtendHugeIndex()
+    [Theory(DisplayName = "A Stack Word Passed Through ToInt32Saturating Leaves The Value Unchanged From Index 31 Up.")]
+    [InlineData("1e", false)]
+    [InlineData("1f", true)]
+    [InlineData("20", true)]
+    [InlineData("7fffffff", true)]
+    [InlineData("80000000", true)]
+    [InlineData("10000000000000001", true)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", true)]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", true)]
+    public void SignExtendStackWordIndex(string Index, bool Unchanged)
     {
-        // Arrange
-        var Value = new UInt256(0x80);
+        // Arrange: a value whose bit 247 is set, the sign bit of byte 30, with nothing above.
+        var Value = Word($"80{new string('0', 60)}");
 
-        var Index = Word(SignBit);
+        var Popped = Word(Index);
 
         // Act
-        var Extended = UInt256.SignExtend(Index, Value);
+        var Extended = UInt256.SignExtend(Popped.ToInt32Saturating(), Value);
 
+        // Assert: index 30 extends the sign into the top byte; 31 and above change nothing.
+        Assert.Equal(Unchanged, Extended == Value);
+
+        Assert.Equal(ExtendSign(Value.ToBigInteger(), Unchanged ? 31 : 30), Extended.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "SignExtend Rejects A Negative Index.")]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void SignExtendNegativeIndex(int ByteIndex)
+    {
         // Assert
-        Assert.Equal(Value, Extended);
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.SignExtend(ByteIndex, UInt256.One));
     }
 
     [Theory(DisplayName = "SignedLessThan And SignedGreaterThan Compare As Two's Complement.")]

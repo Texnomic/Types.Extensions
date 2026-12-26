@@ -151,11 +151,11 @@ public sealed partial class UInt256Tests
                 : Wrap(Signed(Number) >> Bits);
 
             // Act
-            var Left = UInt256.ShiftLeft(Shift, Value);
+            var Left = UInt256.ShiftLeft(Shift.ToInt32Saturating(), Value);
 
-            var Right = UInt256.ShiftRight(Shift, Value);
+            var Right = UInt256.ShiftRight(Shift.ToInt32Saturating(), Value);
 
-            var Arithmetic = UInt256.ShiftRightArithmetic(Shift, Value);
+            var Arithmetic = UInt256.ShiftRightArithmetic(Shift.ToInt32Saturating(), Value);
 
             // Assert
             if (Left.ToBigInteger() != ExpectedLeft)
@@ -189,7 +189,7 @@ public sealed partial class UInt256Tests
                 : ExtendSign(Number, (int)IndexNumber);
 
             // Act
-            var Actual = UInt256.SignExtend(ByteIndex, Value);
+            var Actual = UInt256.SignExtend(ByteIndex.ToInt32Saturating(), Value);
 
             // Assert
             if (Actual.ToBigInteger() != Expected)
