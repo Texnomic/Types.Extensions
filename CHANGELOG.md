@@ -6,7 +6,9 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-The next version is intended to be **2.0.0**, because of the breaking changes below. The version property itself has not been changed yet.
+## [2.0.0] - not yet released
+
+The version property is 2.0.0, because of the breaking changes below. No package of this version has been published and no tag exists; the date is added when it is released.
 
 ### Breaking
 - `ToInt256` (on `byte[]`, `ReadOnlySpan<byte>`, `Span<byte>`), `HexToInt256` (on `string`, `ReadOnlySpan<char>`) and `Utf8JsonReader.GetHexInt256` return `Int256` instead of `BigInteger`. `Int256` converts implicitly to `BigInteger`, so a declaration typed as `BigInteger` still compiles and keeps its value. For a caller that holds the result through `var`, or uses it directly in an expression:
