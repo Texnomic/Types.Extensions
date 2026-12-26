@@ -20,7 +20,7 @@
 | `A - B` goes negative; sums and products grow | Wraps at 2^256 | Decide whether wrapping is meant; convert to `BigInteger` where it is not |
 | `(A + B) % C`, `(A * B) % C` are exact | The remainder of the wrapped sum or product: silently wrong on overflow | `UInt256.AddMod`, `UInt256.MulMod` |
 | `ToString()` prints decimal | Prints `0x` hex | `ToString("D", Provider)` for decimal |
-| `(ulong)Value` throws when it does not fit | Keeps the low 64 bits in unchecked code | `checked((ulong)Value)`, or `TryToUInt64` |
+| `(ulong)Value` throws when it does not fit | The same, since record 0003 (it kept the low 64 bits in unchecked code before that) | `TryToUInt64` to report instead of throwing; `ToUInt64()` for the low bits |
 | `(int)Value`, `(long)Value` throw when they do not fit | Do not compile | `TryToInt32`, `TryToInt64`, or `ToInt32Saturating` for counts |
 | `.ToBytes()` is the minimal length | Always 32 bytes | Nothing if a word is wanted; trim if not |
 | `.AsHex()`, `.AsPaddedHex()` | Still compile, same text, through members on `UInt256` | Nothing |
