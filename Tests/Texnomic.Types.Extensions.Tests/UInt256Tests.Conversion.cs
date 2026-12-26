@@ -488,43 +488,107 @@ public sealed partial class UInt256Tests
         Assert.Equal(new UInt256(0xffffffff), FromUInt32);
     }
 
-    [Fact(DisplayName = "Signed Integers Convert Explicitly When They Are Not Negative.")]
-    public void ExplicitFromSigned()
+    [Fact(DisplayName = "FromInt64 Converts A Signed Integer That Is Not Negative.")]
+    public void FromInt64NonNegative()
     {
         // Arrange
         var Count = 42;
 
-        var Largest = long.MaxValue;
-
         // Act
-        var FromInt32 = (UInt256)Count;
+        var FromInt32 = UInt256.FromInt64(Count);
 
-        var FromInt64 = (UInt256)Largest;
-
-        var FromMethod = UInt256.FromInt64(0);
+        var FromInt64 = UInt256.FromInt64(long.MaxValue);
 
         // Assert
         Assert.Equal(new UInt256(42), FromInt32);
 
         Assert.Equal(new UInt256((ulong)long.MaxValue), FromInt64);
-
-        Assert.Equal(UInt256.Zero, FromMethod);
     }
 
-    [Fact(DisplayName = "A Negative Signed Integer Is Rejected, Not Wrapped.")]
-    public void ExplicitFromNegative()
+    [Theory(DisplayName = "FromInt64 Rejects A Negative Value Instead Of Wrapping It.")]
+    [InlineData(-1L)]
+    [InlineData(long.MinValue)]
+    public void FromInt64Negative(long Value)
     {
-        // Arrange
-        var MinusOne = -1;
+        // Assert
+        Assert.Throws<OverflowException>(() => UInt256.FromInt64(Value));
+    }
 
-        var Smallest = long.MinValue;
+    [Fact(DisplayName = "Casts From Every Unsigned Type And From Char Compile And Keep The Value.")]
+    public void CastsFromUnsigned()
+    {
+        // Arrange: these casts must stay unambiguous. An explicit operator from int or long
+        // would make each of them a compile error (CS0457), which is why there is none.
+        byte Small = 0xff;
+
+        ushort Medium = 0xffff;
+
+        var Large = uint.MaxValue;
+
+        var Largest = ulong.MaxValue;
+
+        var Letter = 'A';
+
+        // Act
+        var FromByte = (UInt256)Small;
+
+        var FromUInt16 = (UInt256)Medium;
+
+        var FromUInt32 = (UInt256)Large;
+
+        var FromUInt64 = (UInt256)Largest;
+
+        var FromChar = (UInt256)Letter;
+
+        UInt256 AssignedChar = Letter;
 
         // Assert
-        Assert.Throws<OverflowException>(() => (UInt256)MinusOne);
+        Assert.Equal(new UInt256(0xff), FromByte);
 
-        Assert.Throws<OverflowException>(() => (UInt256)Smallest);
+        Assert.Equal(new UInt256(0xffff), FromUInt16);
 
-        Assert.Throws<OverflowException>(() => UInt256.FromInt64(-1));
+        Assert.Equal(new UInt256(0xffffffff), FromUInt32);
+
+        Assert.Equal(new UInt256(ulong.MaxValue), FromUInt64);
+
+        Assert.Equal(new UInt256(65), FromChar);
+
+        Assert.Equal(FromChar, AssignedChar);
+    }
+
+    [Fact(DisplayName = "Literals Convert, Add And Compare Without A Cast.")]
+    public void LiteralsConvert()
+    {
+        // Arrange
+        UInt256 FromLiteral = 5;
+
+        UInt256 FromUnsignedLiteral = 5u;
+
+        var Cast = (UInt256)5;
+
+        var CastLong = (UInt256)5L;
+
+        // Act
+        var Sum = FromLiteral + 1;
+
+        var SumUnsigned = FromLiteral + 1u;
+
+        // Assert
+        Assert.Equal(new UInt256(5), FromLiteral);
+
+        Assert.Equal(FromLiteral, FromUnsignedLiteral);
+
+        Assert.Equal(FromLiteral, Cast);
+
+        Assert.Equal(FromLiteral, CastLong);
+
+        Assert.Equal(new UInt256(6), Sum);
+
+        Assert.Equal(Sum, SumUnsigned);
+
+        Assert.True(FromLiteral > 4u);
+
+        Assert.False(FromLiteral == 0);
     }
 
     [Theory(DisplayName = "TryToInt32 Reports Whether The Value Fits Instead Of Saturating.")]

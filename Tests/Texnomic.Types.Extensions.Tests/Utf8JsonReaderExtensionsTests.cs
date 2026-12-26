@@ -67,11 +67,62 @@ public sealed class Utf8JsonReaderExtensionsTests
     [Theory(DisplayName = "GetHexUInt256 Rejects A Character That Is Not A Hexadecimal Digit.")]
     [InlineData("\"0xg\"")]
     [InlineData("\"0x12 34\"")]
-    [InlineData("\"0x\\u0031\"")]
+    [InlineData("\"0x\\u0067\"")]
     public void GetHexUInt256BadDigit(string Json)
     {
         // Assert
         Assert.Throws<FormatException>(() => Read(Json));
+    }
+
+    [Theory(DisplayName = "GetHexUInt256 Decodes JSON Escape Sequences Before Parsing.")]
+    [InlineData("\"0x\\u0031\"", "1")]
+    [InlineData("\"\\u0030\\u0078ff\"", "ff")]
+    [InlineData("\"0\\u0058\\u0041\"", "a")]
+    public void GetHexUInt256Escaped(string Json, string Expected)
+    {
+        // Act: "\u0031" is the digit 1, "\u0030\u0078" is the prefix, "\u0058\u0041" is "XA".
+        var Value = Read(Json);
+
+        // Assert
+        Assert.Equal(WordSamples.Number(Expected), Value.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "GetHexUInt256 Reads The Largest Word Written Entirely In Escape Sequences.")]
+    public void GetHexUInt256FullyEscaped()
+    {
+        // Arrange: the prefix and 64 digits, each character as a six-byte escape.
+        var Text = $"0x{new string('f', 64)}";
+
+        var Json = $"\"{string.Concat(Text.Select(Character => $"\\u{(int)Character:x4}"))}\"";
+
+        // Act
+        var Value = Read(Json);
+
+        // Assert
+        Assert.Equal(UInt256.MaxValue, Value);
+    }
+
+    [Fact(DisplayName = "GetHexUInt256 Reads A Value Split Across Two Buffer Segments.")]
+    public void GetHexUInt256Segmented()
+    {
+        // Arrange: the token "0xabcdef" cut in the middle, as a pipe or stream delivers it.
+        var First = new Segment(Encoding.UTF8.GetBytes("\"0xab"));
+
+        var Last = First.Append(Encoding.UTF8.GetBytes("cdef\""));
+
+        var Sequence = new ReadOnlySequence<byte>(First, 0, Last, Last.Memory.Length);
+
+        var Reader = new Utf8JsonReader(Sequence);
+
+        Reader.Read();
+
+        // Act
+        var Value = Reader.GetHexUInt256();
+
+        // Assert
+        Assert.True(Reader.HasValueSequence);
+
+        Assert.Equal(new UInt256(0xabcdef), Value);
     }
 
     [Fact(DisplayName = "GetHexUInt256 Rejects More Than 64 Digits.")]
@@ -130,5 +181,22 @@ public sealed class Utf8JsonReaderExtensionsTests
 
         // Assert
         Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value);
+    }
+
+    private sealed class Segment : ReadOnlySequenceSegment<byte>
+    {
+        public Segment(ReadOnlyMemory<byte> Memory) => this.Memory = Memory;
+
+        public Segment Append(ReadOnlyMemory<byte> Memory)
+        {
+            var Next = new Segment(Memory)
+            {
+                RunningIndex = RunningIndex + this.Memory.Length,
+            };
+
+            this.Next = Next;
+
+            return Next;
+        }
     }
 }

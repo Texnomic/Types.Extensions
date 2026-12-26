@@ -29,22 +29,22 @@ public static class StringReadOnlySpanExtensions
         /// </summary>
         /// <remarks>
         /// <para>
-        /// Like every member of this class, it assumes the two-character prefix and skips it
-        /// without looking at it. That is deliberate: <c>HexToBytes</c> aligns an odd-length
-        /// payload by overwriting the <c>x</c> with a <c>0</c> in place, so a string that has
-        /// been through it legitimately reads <c>00abc</c>, and must still parse to the same value.
+        /// The first two characters must be <c>0x</c>, <c>0X</c> or <c>00</c>. The last form is
+        /// accepted on purpose: <c>HexToBytes</c> aligns an odd-length payload by overwriting
+        /// the <c>x</c> with a <c>0</c> in place, so a string that has been through it reads
+        /// <c>00abc</c>, and must still parse to the same value.
         /// </para>
         /// <para>
         /// Up to 64 digits follow the prefix, in either letter case, with or without leading
         /// zeros. A bare prefix with no digits is zero.
         /// </para>
         /// </remarks>
-        /// <exception cref="FormatException">The text is shorter than the prefix, or a character after it is not a hexadecimal digit.</exception>
+        /// <exception cref="FormatException">The text does not start with <c>0x</c>, <c>0X</c> or <c>00</c>, or a character after the prefix is not a hexadecimal digit.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public UInt256 HexToUInt256()
         {
-            if (Value.Length < 2)
-                throw new FormatException("The Text Is Shorter Than The 0x Prefix.");
+            if (Value.Length < 2 || Value[0] is not '0' || Value[1] is not ('x' or 'X' or '0'))
+                throw new FormatException("The Text Does Not Start With The 0x Prefix.");
 
             return ParseHexDigits(Value[2..]);
         }
