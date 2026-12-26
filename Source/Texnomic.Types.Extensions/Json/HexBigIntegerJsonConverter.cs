@@ -33,16 +33,7 @@ public sealed class HexBigIntegerJsonConverter : JsonConverter<BigInteger>
 {
     /// <inheritdoc />
     public override BigInteger Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        try
-        {
-            return reader.GetHexBytes().ToBigInteger();
-        }
-        catch (Exception Error) when (Error is FormatException or ArgumentException or IndexOutOfRangeException)
-        {
-            throw new JsonException($"The JSON Value Is Not A Hexadecimal Quantity: {Error.Message}", Error);
-        }
-    }
+        => reader.GetHexBytes().ToBigInteger();
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options)

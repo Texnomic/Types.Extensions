@@ -64,9 +64,11 @@ They parse the token's UTF-8 bytes directly. No string is created and the shared
 
 Both report every malformed value as `JsonException`, with the specific cause as the inner exception: `InvalidOperationException` for a wrong token, `FormatException` for a missing prefix or a bad digit, `ArgumentException` for more than 64 digits. The reader extensions exist to be called from converters during deserialization, and `System.Text.Json` wraps only its own reader's errors, not ones thrown by user code; a caller that catches `JsonException` around deserialization would otherwise miss these. `GetHexInt256` reads through `GetHexUInt256` and so accepts and rejects exactly the same input.
 
-`HexBigIntegerJsonConverter` and `HexByteArrayJsonConverter` now also turn a malformed string into `JsonException` with the cause inside. What they accept is unchanged: they still read through `GetHexBytes`, which does not check the token type or the prefix.
+**One rule for every reader extension.** `GetHexBytes`, both `GetHexBigDecimal` overloads, `GetHexUInt64`, `GetHexInt64`, `GetHexUInt32` and `GetHexInt32` follow the same rule: whatever they used to throw now arrives as `JsonException` with the original as the inner exception. That is `FormatException` for a bad digit, `OverflowException` for a value too large for the narrow type, `ArgumentOutOfRangeException` for an empty string and `IndexOutOfRangeException` for a single character. `HexBigIntegerJsonConverter` and `HexByteArrayJsonConverter` read through `GetHexBytes` and so do the same.
 
-**Follow-up, not done here.** The older reader extensions (`GetHexBytes`, `GetHexBigDecimal`, `GetHexUInt64`, `GetHexInt64`, `GetHexUInt32`, `GetHexInt32`) keep their behaviour and their exception types: `FormatException` for a bad digit, `OverflowException` for a value too large for the narrow type, `ArgumentOutOfRangeException` for an empty string, `IndexOutOfRangeException` for a single character; a number token reads as zero and an unprefixed string loses its first two characters. They were left because a caller catches `OverflowException` from the 32-bit reader, so changing the type there has to be coordinated with it. A test pins the current types.
+Consumer action: code that catches `OverflowException` or `FormatException` around deserialization must catch `JsonException`, and may inspect `InnerException` to tell "not hex" from "does not fit". The typical case is a contract call whose 32-byte result is read into a 32-bit integer.
+
+**What those older readers accept is not changed**, and is looser than the two word readers: they do not check the token type, and they drop the first two characters without looking at them. A JSON number reads as zero, and the unprefixed string `"1234"` reads as `0x34`. Tests named "Pinned: ..." hold this. Whether to make them strict is an open question below.
 
 The converter's `Read` and `Write` parameters keep the base class's lower-case names (`reader`, `typeToConvert`, `options`, `writer`, `value`). That is the CA1725 ruling recorded in 0001, which covers overrides; it is not a new exception.
 
@@ -144,6 +146,7 @@ Recommendation: option 2 as a named sibling (a 32-byte signed write beside `ToBy
 2. **A bare `0x` is zero** in `HexToUInt256`, `GetHexUInt256` and the converter. Strict JSON-RPC would reject it.
 3. **`HexToUInt256` accepts `00` as a prefix.** It has to, while `HexToBytes` aligns in place, so unprefixed hex that happens to start with `00` is read as if prefixed.
 7. **The signed 256-bit rule and its write side**: the three options above.
+8. **Leniency of the older reader extensions.** `GetHexBytes`, `GetHexBigDecimal` and the narrow readers read a JSON number as zero and accept an unprefixed string, dropping its first two characters. Making them require a string token and the prefix, as `GetHexUInt256` does, would be a further breaking change.
 4. **`UInt256` as a JSON dictionary key.** Keys are text, and callers differ on whether a word key is decimal or hexadecimal. The converter does not implement `ReadAsPropertyName` or `WriteAsPropertyName` until that is decided.
 5. **The version property.** 2.0.0 is recorded in the changelog as intended; the property in `Directory.Build.props` still says 1.0.0.
 6. **Overflow-reporting arithmetic** (`AddOverflow`, `SubtractUnderflow`, `MultiplyOverflow`) is deferred to a follow-up.

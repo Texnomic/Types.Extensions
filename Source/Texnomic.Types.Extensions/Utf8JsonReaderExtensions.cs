@@ -10,11 +10,33 @@ public static class Utf8JsonReaderExtensions
     extension(Utf8JsonReader Reader)
     {
         /// <summary>Reads the current token as a hex string and returns a <see cref="BigDecimal"/>.</summary>
-        public BigDecimal GetHexBigDecimal() => Reader.GetHexBytes().ToBigInteger().ToBigDecimal();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public BigDecimal GetHexBigDecimal()
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToBigInteger().ToBigDecimal();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"Hexadecimal Quantity", Error);
+            }
+        }
 
         /// <summary>Reads the current token as a hex string and scales it by <paramref name="Denominator"/>.</summary>
         /// <param name="Denominator">The denominator applied during conversion.</param>
-        public BigDecimal GetHexBigDecimal(BigInteger Denominator) => Reader.GetHexBytes().ToBigInteger().ToBigDecimal(Denominator);
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public BigDecimal GetHexBigDecimal(BigInteger Denominator)
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToBigInteger().ToBigDecimal(Denominator);
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"Hexadecimal Quantity", Error);
+            }
+        }
 
         /// <summary>
         /// Reads the current token, a <c>0x</c>-prefixed hex string or property name, as an
@@ -37,9 +59,9 @@ public static class Utf8JsonReaderExtensions
             {
                 return ReadHexUInt256(Reader);
             }
-            catch (Exception Error) when (Error is FormatException or ArgumentException or InvalidOperationException)
+            catch (Exception Error) when (Error is not JsonException)
             {
-                throw new JsonException($"The JSON Value Is Not A {nameof(UInt256)} Quantity: {Error.Message}", Error);
+                throw Malformed($"{nameof(UInt256)} Quantity", Error);
             }
         }
 
@@ -52,21 +74,76 @@ public static class Utf8JsonReaderExtensions
         public BigInteger GetHexInt256() => Reader.GetHexUInt256().ToSignedBigInteger();
 
         /// <summary>Reads the current token as an unsigned 64-bit integer.</summary>
-        public ulong GetHexUInt64() => Reader.GetHexBytes().ToUInt64();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public ulong GetHexUInt64()
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToUInt64();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"{nameof(UInt64)} Quantity", Error);
+            }
+        }
 
         /// <summary>Reads the current token as a signed 64-bit integer.</summary>
-        public long GetHexInt64() => Reader.GetHexBytes().ToInt64();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public long GetHexInt64()
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToInt64();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"{nameof(Int64)} Quantity", Error);
+            }
+        }
 
         /// <summary>Reads the current token as an unsigned 32-bit integer.</summary>
-        public uint GetHexUInt32() => Reader.GetHexBytes().ToUInt32();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public uint GetHexUInt32()
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToUInt32();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"{nameof(UInt32)} Quantity", Error);
+            }
+        }
 
         /// <summary>Reads the current token as a signed 32-bit integer.</summary>
-        public int GetHexInt32() => Reader.GetHexBytes().ToInt32();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public int GetHexInt32()
+        {
+            try
+            {
+                return Reader.GetHexBytes().ToInt32();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"{nameof(Int32)} Quantity", Error);
+            }
+        }
 
         /// <summary>
         /// Reads the current token as a <c>0x</c>-prefixed hex string and decodes it to a byte array.
         /// </summary>
-        public byte[] GetHexBytes() => Reader.GetStringOptimized().HexToBytes();
+        /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
+        public byte[] GetHexBytes()
+        {
+            try
+            {
+                return Reader.GetStringOptimized().HexToBytes();
+            }
+            catch (Exception Error) when (Error is not JsonException)
+            {
+                throw Malformed($"Hexadecimal Byte String", Error);
+            }
+        }
 
         /// <summary>
         /// Reads the current token's value as a <see cref="string"/>, interning it through
@@ -74,6 +151,14 @@ public static class Utf8JsonReaderExtensions
         /// </summary>
         public string GetStringOptimized() => StringPool.Shared.GetOrAdd(Reader.ValueSpan, Encoding.UTF8);
     }
+
+    /// <summary>
+    /// Wraps a failure to read a value. The reader extensions are called from converters during
+    /// deserialization, where callers catch <see cref="JsonException"/>; System.Text.Json does
+    /// not wrap exceptions thrown by code outside its own reader.
+    /// </summary>
+    private static JsonException Malformed(string Kind, Exception Error)
+        => new($"The JSON Value Is Not A {Kind}: {Error.Message}", Error);
 
     /// <summary>
     /// Parses the current string or property-name token as a <c>0x</c>-prefixed word, throwing
