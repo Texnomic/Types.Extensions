@@ -157,6 +157,21 @@ public sealed class BigIntegerExtensionsTests
         Assert.Throws<OverflowException>(() => Value.AsInt256Hex());
     }
 
+    [Theory(DisplayName = "TryWriteInt256Bytes Rejects An Out-Of-Range Value Even When The Buffer Is Too Short.")]
+    [InlineData(0)]
+    [InlineData(31)]
+    public void TryWriteInt256BytesOutOfRangeShortBuffer(int Length)
+    {
+        // Arrange: 2^255 is one past the largest signed word. The range is checked before the
+        // buffer, so the answer does not depend on the buffer's length.
+        var Value = BigInteger.One << 255;
+
+        var Destination = new byte[Length];
+
+        // Assert
+        Assert.Throws<OverflowException>(() => Value.TryWriteInt256Bytes(Destination, out _));
+    }
+
     [Fact(DisplayName = "TryWriteInt256Bytes Writes 32 Bytes, Leaves The Rest Alone, And Fails On A Short Buffer.")]
     public void TryWriteInt256BytesBuffer()
     {

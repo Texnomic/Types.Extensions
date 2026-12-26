@@ -59,6 +59,10 @@ public static class BigIntegerExtensions
         /// <exception cref="OverflowException">The value is below -2^255 or above 2^255 - 1.</exception>
         public bool TryWriteInt256Bytes(Span<byte> Destination, out int BytesWritten, bool IsBigEndian = true)
         {
+            // The range is checked before the buffer, so a value that is not a signed word is
+            // an error whatever the buffer, as it is for ToInt256Bytes and AsInt256Hex.
+            ThrowIfNotInt256(Value);
+
             if (Destination.Length < UInt256.Size)
             {
                 BytesWritten = 0;
@@ -114,8 +118,7 @@ public static class BigIntegerExtensions
     /// <summary>Writes a signed word into exactly 32 bytes, filling above the value with its sign.</summary>
     private static void WriteInt256(BigInteger Value, Span<byte> Word, bool IsBigEndian)
     {
-        if (Value < MinInt256 || Value > MaxInt256)
-            throw new OverflowException("The Value Does Not Fit In A Signed 256-Bit Word.");
+        ThrowIfNotInt256(Value);
 
         // Minimal two's complement is at most 32 bytes in this range.
         Span<byte> Minimal = stackalloc byte[UInt256.Size];
@@ -129,5 +132,11 @@ public static class BigIntegerExtensions
             : Word[..Length];
 
         Minimal[..Length].CopyTo(Target);
+    }
+
+    private static void ThrowIfNotInt256(BigInteger Value)
+    {
+        if (Value < MinInt256 || Value > MaxInt256)
+            throw new OverflowException("The Value Does Not Fit In A Signed 256-Bit Word.");
     }
 }
