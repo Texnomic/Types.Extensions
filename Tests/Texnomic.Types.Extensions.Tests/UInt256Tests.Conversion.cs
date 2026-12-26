@@ -366,6 +366,6 @@ public sealed partial class UInt256Tests
     public void StructSize()
     {
         // Assert: four 64-bit limbs and nothing else, so arrays and spans of words are dense.
-        Assert.Equal(32, System.Runtime.CompilerServices.Unsafe.SizeOf<UInt256>());
+        Assert.Equal(32, Unsafe.SizeOf<UInt256>());
     }
 }
