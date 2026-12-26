@@ -55,4 +55,19 @@ public sealed class StringReadOnlySpanExtensionsTests
         // Assert
         Assert.Throws<FormatException>(() => Text.AsSpan().HexToUInt256());
     }
+
+    [Fact(DisplayName = "HexToInt256 Returns An Int256.")]
+    public void HexToInt256ReturnsInt256()
+    {
+        // Arrange: a fresh string, because HexToBytes aligns its input in place.
+        var Text = new string("0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe".AsSpan());
+
+        // Act
+        var Value = Text.AsSpan().HexToInt256();
+
+        // Assert
+        Assert.IsType<Int256>(Value);
+
+        Assert.Equal((Int256)(-2), Value);
+    }
 }

@@ -198,4 +198,31 @@ public sealed class BigIntegerExtensionsTests
 
         Assert.Equal(0, NotWritten);
     }
+
+    [Fact(DisplayName = "The Signed Word Writers And Int256 Agree Byte For Byte.")]
+    public void SignedWordWritersAgreeWithInt256()
+    {
+        // Arrange
+        var Random = new Random(4101);
+
+        for (var Iteration = 0; Iteration < 2000; Iteration++)
+        {
+            var Source = new byte[Random.Next(1, 33)];
+
+            Random.NextBytes(Source);
+
+            var Number = new BigInteger(Source, isUnsigned: false, isBigEndian: true);
+
+            var Word = Int256.FromBigInteger(Number);
+
+            // Assert
+            Assert.Equal(Word.ToBytes(), Number.ToInt256Bytes());
+
+            Assert.Equal(Word.ToBytes().Reverse(), Number.ToInt256Bytes(IsBigEndian: false));
+
+            Assert.Equal(Word.AsHex(), Number.AsInt256Hex());
+
+            Assert.Equal(Word, Number.ToInt256Bytes().ToInt256());
+        }
+    }
 }

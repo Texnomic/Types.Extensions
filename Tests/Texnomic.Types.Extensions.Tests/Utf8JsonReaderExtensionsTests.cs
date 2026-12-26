@@ -318,4 +318,21 @@ public sealed class Utf8JsonReaderExtensionsTests
             return Next;
         }
     }
+
+    [Fact(DisplayName = "GetHexInt256 Returns An Int256.")]
+    public void GetHexInt256ReturnsInt256()
+    {
+        // Arrange
+        var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes("\"0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe\""));
+
+        Reader.Read();
+
+        // Act
+        var Value = Reader.GetHexInt256();
+
+        // Assert
+        Assert.IsType<Int256>(Value);
+
+        Assert.Equal((Int256)(-2), Value);
+    }
 }

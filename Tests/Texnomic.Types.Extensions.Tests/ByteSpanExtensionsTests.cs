@@ -115,4 +115,39 @@ public sealed class ByteSpanExtensionsTests
         // Assert
         Assert.Equal(-1, Short.ToInt32());
     }
+
+    [Fact(DisplayName = "ToInt256 Returns An Int256: A Full Word By Its Sign, A Short One Zero-Extended, In Both Byte Orders.")]
+    public void ToInt256ReturnsInt256()
+    {
+        // Arrange
+        var Word = Convert.FromHexString("fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe");
+
+        var Reversed = Word.Reverse().ToArray();
+
+        byte[] Short = [0xff];
+
+        // Act
+        var Value = ((Span<byte>)Word).ToInt256();
+
+        var LittleEndian = ((Span<byte>)Reversed).ToInt256(IsBigEndian: false);
+
+        var Zero = ((Span<byte>)Array.Empty<byte>()).ToInt256();
+
+        BigInteger Declared = ((Span<byte>)Word).ToInt256();
+
+        // Assert
+        Assert.IsType<Int256>(Value);
+
+        Assert.Equal((Int256)(-2), Value);
+
+        Assert.Equal((Int256)(-2), LittleEndian);
+
+        Assert.Equal((Int256)255, ((Span<byte>)Short).ToInt256());
+
+        Assert.Equal(Int256.Zero, Zero);
+
+        Assert.Equal(new BigInteger(-2), Declared);
+
+        Assert.Throws<ArgumentException>(() => ((Span<byte>)new byte[33]).ToInt256());
+    }
 }
