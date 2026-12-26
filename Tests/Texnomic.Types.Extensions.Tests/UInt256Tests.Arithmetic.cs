@@ -293,6 +293,36 @@ public sealed partial class UInt256Tests
         Assert.Equal(new UInt256(2), Result);
     }
 
+    [Fact(DisplayName = "Operators Wrap Before A Remainder, So Ported BigInteger Code Must Call AddMod And MulMod.")]
+    public void OperatorsWrapBeforeRemainder()
+    {
+        // Arrange: with BigInteger, (A + B) % C and (A * B) % C are exact. With UInt256 the sum
+        // and the product wrap at 2^256 first, and the remainder of the wrapped value differs.
+        var Largest = UInt256.MaxValue;
+
+        var Seven = new UInt256(7);
+
+        var Twelve = new UInt256(12);
+
+        var Exact = ((Modulus - 1) + 1) % 7;
+
+        var ExactProduct = (Modulus - 1) * (Modulus - 1) % 12;
+
+        // Act
+        var WrappedSum = (Largest + UInt256.One) % Seven;
+
+        var WrappedProduct = Largest * Largest % Twelve;
+
+        // Assert
+        Assert.NotEqual(Exact, WrappedSum.ToBigInteger());
+
+        Assert.Equal(Exact, UInt256.AddMod(Largest, UInt256.One, Seven).ToBigInteger());
+
+        Assert.NotEqual(ExactProduct, WrappedProduct.ToBigInteger());
+
+        Assert.Equal(ExactProduct, UInt256.MulMod(Largest, Largest, Twelve).ToBigInteger());
+    }
+
     [Fact(DisplayName = "MulMod Does Not Wrap The Product Before Reducing.")]
     public void MulModNoWrap()
     {
