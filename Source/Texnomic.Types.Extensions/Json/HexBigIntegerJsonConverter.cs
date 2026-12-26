@@ -10,7 +10,7 @@ namespace Texnomic.Types.Extensions.Json;
 /// <remarks>
 /// <para>
 /// On read, the converter accepts any <c>0x</c>-prefixed hex string (odd-length payloads are
-/// left-padded with a leading zero nibble) and decodes it as an unsigned 256-bit integer.
+/// left-padded with a leading zero nibble) and decodes it as an unsigned integer of any length.
 /// </para>
 /// <para>
 /// On write, the value is rendered with the shortest hex payload possible
@@ -33,7 +33,7 @@ public sealed class HexBigIntegerJsonConverter : JsonConverter<BigInteger>
 {
     /// <inheritdoc />
     public override BigInteger Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-        => reader.GetHexUInt256();
+        => reader.GetHexBytes().ToBigInteger();
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, BigInteger value, JsonSerializerOptions options)

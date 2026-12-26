@@ -29,10 +29,16 @@ public static class StringExtensions
         /// <returns>The decoded value via the unsigned 256-bit path.</returns>
         public BigDecimal HexToBigDecimal() => Value.AsSpan().HexToBigDecimal();
 
-        /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 256-bit integer.</summary>
-        public BigInteger HexToUInt256() => Value.AsSpan().HexToUInt256();
+        /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 256-bit word. The string is not modified.</summary>
+        /// <exception cref="FormatException">The text does not start with <c>0x</c>, <c>0X</c> or <c>00</c> (the form <c>HexToBytes</c> leaves behind), or a character after the prefix is not a hexadecimal digit.</exception>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
+        public UInt256 HexToUInt256() => Value.AsSpan().HexToUInt256();
 
-        /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into a signed 256-bit integer (two's-complement).</summary>
+        /// <summary>
+        /// Parses a <c>0x</c>-prefixed hexadecimal string into a signed 256-bit word in two's
+        /// complement: the sign is bit 255. Fewer than 64 digits are zero-extended.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public BigInteger HexToInt256() => Value.AsSpan().HexToInt256();
 
         /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 64-bit integer.</summary>

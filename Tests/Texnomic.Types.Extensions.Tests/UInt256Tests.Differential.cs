@@ -366,6 +366,77 @@ public sealed partial class UInt256Tests
         }
     }
 
+    [Fact(DisplayName = "MulDiv And MulDivRoundingUp Match BigInteger On Random Operands.")]
+    public void DifferentialMulDiv()
+    {
+        // Arrange
+        var Random = new Random(Seed + 40);
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+        {
+            var (Left, _) = NextOperand(Random);
+
+            var (Right, _) = NextOperand(Random);
+
+            var (Denominator, _) = NextOperand(Random);
+
+            // Act and assert
+            AssertMulDiv(Left, Right, Denominator);
+        }
+    }
+
+    [Fact(DisplayName = "MulDiv Matches BigInteger When The Quotient Just Fits.")]
+    public void DifferentialMulDivNearLimit()
+    {
+        // Arrange: random operands almost always overflow or stay small, so the denominator is
+        // taken from the operands themselves: Left * Right / Left is Right, and one either side
+        // of Left puts the quotient on both sides of the 256-bit limit.
+        var Random = new Random(Seed + 41);
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+        {
+            var (Left, LeftNumber) = NextOperand(Random);
+
+            var (Right, _) = NextOperand(Random);
+
+            if (LeftNumber < 2 || LeftNumber == Modulus - 1)
+                continue;
+
+            // Act and assert
+            AssertMulDiv(Left, Right, Left);
+
+            AssertMulDiv(Left, Right, Word(LeftNumber - 1));
+
+            AssertMulDiv(Left, Right, Word(LeftNumber + 1));
+        }
+    }
+
+    [Fact(DisplayName = "MulDiv Matches BigInteger Across Boundary Limbs.")]
+    public void LimbMatrixMulDiv()
+    {
+        // Arrange: every boundary-limb value as the left operand and as the denominator, against
+        // two right operands, one small and one wide: 130,560 triples.
+        var Values = BoundaryLimbValues();
+
+        UInt256[] Rights =
+        [
+            new UInt256(ulong.MaxValue, 1, 0, 0),
+            new UInt256(1, ulong.MaxValue, ulong.MaxValue, 1UL << 63),
+        ];
+
+        foreach (var (Left, _) in Values)
+        {
+            foreach (var Right in Rights)
+            {
+                foreach (var (Denominator, _) in Values)
+                {
+                    // Act and assert
+                    AssertMulDiv(Left, Right, Denominator);
+                }
+            }
+        }
+    }
+
     /// <summary>All 256 values whose four limbs are each 0, 1, 2^63 or 2^64 - 1, with their oracle form.</summary>
     private static List<(UInt256 Word, BigInteger Number)> BoundaryLimbValues()
     {

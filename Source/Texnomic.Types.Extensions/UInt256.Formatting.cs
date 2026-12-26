@@ -13,6 +13,28 @@ public readonly partial struct UInt256
     public override string ToString() => $"0x{ToHex(Uppercase: false, MinimumDigits: 1)}";
 
     /// <summary>
+    /// Formats the value as lowercase hexadecimal with no leading zeros, with or without the
+    /// <c>0x</c> prefix. The text is the same as <c>BigInteger.AsHex</c> gives for the same
+    /// value; zero is <c>0x0</c>, or <c>0</c> without the prefix.
+    /// </summary>
+    /// <param name="Prefixed">Whether to write the <c>0x</c> prefix.</param>
+    public string AsHex(bool Prefixed = true)
+        => Prefixed
+            ? ToString()
+            : ToHex(Uppercase: false, MinimumDigits: 1);
+
+    /// <summary>
+    /// Formats the value as lowercase hexadecimal of exactly <paramref name="Width"/> bytes,
+    /// left-padded with zeros: <c>Width * 2</c> digits. The text is the same as
+    /// <c>BigInteger.AsPaddedHex</c> gives for the same value.
+    /// </summary>
+    /// <param name="Width">The number of bytes to write; 32 for a full word, 20 for an address.</param>
+    /// <param name="Prefixed">Whether to write the <c>0x</c> prefix.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The value needs more than <paramref name="Width"/> bytes.</exception>
+    public string AsPaddedHex(int Width, bool Prefixed = true)
+        => ToBigInteger().AsPaddedHex(Width, Prefixed);
+
+    /// <summary>
     /// Formats the value with a standard numeric format string. A null or empty format gives
     /// the same text as <see cref="ToString()"/>. <c>x</c>, <c>X</c> and <c>b</c> give unprefixed
     /// hexadecimal or binary digits, padded to the precision if one follows the letter. Every

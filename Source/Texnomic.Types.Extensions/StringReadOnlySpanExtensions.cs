@@ -21,12 +21,39 @@ public static class StringReadOnlySpanExtensions
     extension(ReadOnlySpan<char> Value)
     {
         /// <summary>Parses the <c>0x</c>-prefixed hex span into a <see cref="BigDecimal"/> via the unsigned 256-bit path.</summary>
-        public BigDecimal HexToBigDecimal() => Value.HexToBytes().ToUInt256();
+        public BigDecimal HexToBigDecimal() => Value.HexToBytes().ToBigInteger();
 
-        /// <summary>Parses the <c>0x</c>-prefixed hex span into an unsigned 256-bit integer.</summary>
-        public BigInteger HexToUInt256() => Value.HexToBytes().ToUInt256();
+        /// <summary>
+        /// Parses the <c>0x</c>-prefixed hex span into an unsigned 256-bit word. The digits are
+        /// read directly: nothing is allocated and the input is not modified, whatever its length.
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// The first two characters must be <c>0x</c>, <c>0X</c> or <c>00</c>. The last form is
+        /// accepted on purpose: <c>HexToBytes</c> aligns an odd-length payload by overwriting
+        /// the <c>x</c> with a <c>0</c> in place, so a string that has been through it reads
+        /// <c>00abc</c>, and must still parse to the same value.
+        /// </para>
+        /// <para>
+        /// Up to 64 digits follow the prefix, in either letter case, with or without leading
+        /// zeros. A bare prefix with no digits is zero.
+        /// </para>
+        /// </remarks>
+        /// <exception cref="FormatException">The text does not start with <c>0x</c>, <c>0X</c> or <c>00</c>, or a character after the prefix is not a hexadecimal digit.</exception>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
+        public UInt256 HexToUInt256()
+        {
+            if (Value.Length < 2 || Value[0] is not '0' || Value[1] is not ('x' or 'X' or '0'))
+                throw new FormatException("The Text Does Not Start With The 0x Prefix.");
 
-        /// <summary>Parses the <c>0x</c>-prefixed hex span into a signed 256-bit integer (two's-complement).</summary>
+            return ParseHexDigits(Value[2..]);
+        }
+
+        /// <summary>
+        /// Parses the <c>0x</c>-prefixed hex span into a signed 256-bit word in two's complement:
+        /// the sign is bit 255. Fewer than 64 digits are zero-extended, so <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public BigInteger HexToInt256() => Value.HexToBytes().ToInt256();
 
         /// <summary>Parses the <c>0x</c>-prefixed hex span into an unsigned 64-bit integer.</summary>
@@ -53,6 +80,33 @@ public static class StringReadOnlySpanExtensions
             return Convert.FromHexString(Value);
         }
     }
+
+    /// <summary>Reads up to 64 hexadecimal digits, most significant first, into a word.</summary>
+    internal static UInt256 ParseHexDigits(ReadOnlySpan<char> Digits)
+    {
+        if (Digits.Length > UInt256.Size * 2)
+            throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits, Got {Digits.Length}.");
+
+        Span<ulong> Limbs = stackalloc ulong[4];
+
+        Limbs.Clear();
+
+        // The last digit is the least significant nibble: digit N from the end lands in
+        // limb N / 16, shifted by (N % 16) * 4 bits.
+        for (var Position = 0; Position < Digits.Length; Position++)
+            Limbs[Position >> 4] |= HexDigit(Digits[Digits.Length - 1 - Position]) << ((Position & 15) * 4);
+
+        return new UInt256(Limbs[0], Limbs[1], Limbs[2], Limbs[3]);
+    }
+
+    private static ulong HexDigit(char Digit)
+        => Digit switch
+        {
+            >= '0' and <= '9' => (ulong)(Digit - '0'),
+            >= 'a' and <= 'f' => (ulong)(Digit - 'a' + 10),
+            >= 'A' and <= 'F' => (ulong)(Digit - 'A' + 10),
+            _ => throw new FormatException($"The Character '{Digit}' Is Not A Hexadecimal Digit."),
+        };
 
     /// <summary>
     /// Pads an odd-length hex payload by overwriting the first character of the supplied span

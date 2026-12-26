@@ -128,7 +128,12 @@ public readonly partial struct UInt256
     /// <summary>Whether the value is 0, as the EVM <c>ISZERO</c> opcode reports it.</summary>
     public bool IsZero => (Limb0 | Limb1 | Limb2 | Limb3) is 0;
 
-    private bool IsSignBitSet => (Limb3 >> 63) is 1;
+    /// <summary>
+    /// Whether bit 255 is set: the value is negative when the word is read as a two's
+    /// complement signed integer, as <c>SDIV</c>, <c>SLT</c> and <c>SAR</c> read it. The type
+    /// itself is unsigned, so this is not called "is negative".
+    /// </summary>
+    public bool IsSignBitSet => (Limb3 >> 63) is 1;
 
     private bool FitsUInt64 => (Limb1 | Limb2 | Limb3) is 0;
 
@@ -209,6 +214,19 @@ public readonly partial struct UInt256
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or needs more than 256 bits.</exception>
     public static explicit operator UInt256(BigInteger Value) => FromBigInteger(Value);
 
+    /// <summary>
+    /// Converts a signed integer that is not negative. This is a method and not a conversion
+    /// operator on purpose: an operator from <see cref="int"/> or <see cref="long"/> makes a
+    /// cast from <see cref="uint"/>, <see cref="ushort"/>, <see cref="byte"/> or
+    /// <see cref="char"/> ambiguous with the implicit conversion from <see cref="ulong"/>.
+    /// </summary>
+    /// <param name="Value">The value to convert; an <see cref="int"/> widens to it.</param>
+    /// <exception cref="OverflowException"><paramref name="Value"/> is negative.</exception>
+    public static UInt256 FromInt64(long Value)
+        => Value >= 0
+            ? new UInt256((ulong)Value)
+            : throw new OverflowException($"A Negative Value Does Not Fit In A {nameof(UInt256)}.");
+
     /// <summary>Widens an unsigned 64-bit integer.</summary>
     /// <param name="Value">The value to widen.</param>
     public static UInt256 FromUInt64(ulong Value) => new(Value);
@@ -255,6 +273,68 @@ public readonly partial struct UInt256
         => FitsUInt64 && Limb0 <= int.MaxValue
             ? (int)Limb0
             : int.MaxValue;
+
+    /// <summary>
+    /// Narrows to an <see cref="int"/> and reports whether the value fits. Use this where a
+    /// value that does not fit is an error to handle, such as a memory offset, a length or a
+    /// jump destination. For a shift count or byte index, where "too large" has a defined
+    /// result, use <see cref="ToInt32Saturating"/> instead.
+    /// </summary>
+    /// <param name="Result">The value, or zero when it does not fit.</param>
+    /// <returns><c>false</c> when the value is larger than <see cref="int.MaxValue"/>.</returns>
+    public bool TryToInt32(out int Result)
+    {
+        if (FitsUInt64 is false || Limb0 > int.MaxValue)
+        {
+            Result = 0;
+
+            return false;
+        }
+
+        Result = (int)Limb0;
+
+        return true;
+    }
+
+    /// <summary>Narrows to a <see cref="long"/> and reports whether the value fits.</summary>
+    /// <param name="Result">The value, or zero when it does not fit.</param>
+    /// <returns><c>false</c> when the value is larger than <see cref="long.MaxValue"/>.</returns>
+    public bool TryToInt64(out long Result)
+    {
+        if (FitsUInt64 is false || Limb0 > long.MaxValue)
+        {
+            Result = 0;
+
+            return false;
+        }
+
+        Result = (long)Limb0;
+
+        return true;
+    }
+
+    /// <summary>Narrows to a <see cref="ulong"/> and reports whether the value fits.</summary>
+    /// <param name="Result">The value, or zero when it does not fit.</param>
+    /// <returns><c>false</c> when the value needs more than 64 bits.</returns>
+    public bool TryToUInt64(out ulong Result)
+    {
+        Result = FitsUInt64
+            ? Limb0
+            : 0;
+
+        return FitsUInt64;
+    }
+
+    /// <summary>
+    /// Converts to a signed <see cref="BigInteger"/> by reading the word as a 256-bit two's
+    /// complement integer: a value with <see cref="IsSignBitSet"/> comes out negative, down to
+    /// -2^255. This is how <c>SDIV</c>, <c>SLT</c> and <c>SAR</c> see the word, and it is meant
+    /// for display and tracing.
+    /// </summary>
+    public BigInteger ToSignedBigInteger()
+        => IsSignBitSet
+            ? ToBigInteger() - Modulus256
+            : ToBigInteger();
 
     /// <summary>Converts to a <see cref="BigInteger"/>. Never loses information.</summary>
     public BigInteger ToBigInteger()

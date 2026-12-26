@@ -24,7 +24,7 @@ using Texnomic.Types.Extensions;
 
 byte[]     Bytes = "0xdeadbeef".HexToBytes();
 int        I32   = "0x1a".HexToInt32();          // 26
-BigInteger U256  = "0xff...ff".HexToUInt256();   // 2^256 - 1
+UInt256    U256  = "0xff...ff".HexToUInt256();   // 2^256 - 1
 ```
 
 ### Ethereum ABI 256-bit word decoding
@@ -32,9 +32,10 @@ BigInteger U256  = "0xff...ff".HexToUInt256();   // 2^256 - 1
 ```csharp
 ReadOnlySpan<byte> Payload = ...;                // ABI-encoded return data
 
-BigInteger[] Words = Payload.ToUInt256Array();   // one BigInteger per 32-byte word
-BigInteger   First = Payload.TakeWord().ToUInt256();
-BigInteger   Next  = Payload.SkipWord().TakeWord().ToUInt256();
+UInt256[] Words  = Payload.ToUInt256Array();     // one word per 32 bytes
+UInt256   First  = Payload.TakeWord().ToUInt256();
+UInt256   Second = Payload.TakeWord(1).ToUInt256();   // word index, not byte offset
+BigInteger Wide  = Payload.ToBigInteger();        // unsigned, any length
 ```
 
 ### `UInt256`: the EVM word
@@ -65,7 +66,13 @@ Operators and named methods differ on purpose in four places:
 
 The named methods take their arguments in EVM stack order, top first: `ShiftLeft(Shift, Value)`, `SignExtend(ByteIndex, Value)`. The shift count and byte index are `int`, so a call with its arguments swapped does not compile. A count popped from the stack as a word goes through `ToInt32Saturating()`, which keeps a huge count huge: `UInt256.ShiftLeft(Popped.ToInt32Saturating(), Value)`.
 
-The `ToUInt256` / `HexToUInt256` extension methods elsewhere in this library still return `BigInteger`. See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) for the design record.
+The `ToUInt256`, `ToUInt256Array`, `HexToUInt256` and `GetHexUInt256` extension methods return `UInt256`; the signed ones (`ToInt256`, `HexToInt256`, `GetHexInt256`) return a `BigInteger` read as 256-bit two's complement. `UInt256.MulDiv` and `MulDivRoundingUp` give `Left * Right / Denominator` on the full 512-bit product, and `HexUInt256JsonConverter` reads and writes JSON-RPC quantities.
+
+**Porting from `BigInteger`.** Arithmetic on a `UInt256` wraps at 2^256. `(A + B) % C` and `(A * B) % C` therefore take the remainder of a wrapped value and are silently wrong where the sum or product overflows; write `UInt256.AddMod(A, B, C)` and `UInt256.MulMod(A, B, C)`. For narrowing, pick by what "too large" means: `ToInt32Saturating()` for a shift count or byte index, where a huge value has a defined result; `TryToInt32(out ...)` for a memory offset, a length or a jump destination, where it is an error. `IsSignBitSet` and `ToSignedBigInteger()` show a word as the signed opcodes see it.
+
+**Signed words.** `ToInt256` reads 32 bytes of two's complement, and `BigInteger.ToInt256Bytes()` writes them; the pair round-trips every value from -2^255 to 2^255 - 1. Do not write a signed value with `ToBytes()`: it emits the shortest form, in which -1 and 255 are the same byte `0xff`.
+
+See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) and [docs/decisions/0002-uint256-helpers.md](docs/decisions/0002-uint256-helpers.md) for the design records.
 
 ### Fixed-width hex (preserves leading zeros)
 
@@ -87,12 +94,13 @@ var Options = new JsonSerializerOptions
 {
     Converters =
     {
+        new HexUInt256JsonConverter(),
         new HexBigIntegerJsonConverter(),
         new HexByteArrayJsonConverter(),
     },
 };
 
-// Round-trips "0x..." strings as BigInteger / byte[] transparently.
+// Round-trips "0x..." strings as UInt256 / BigInteger / byte[] transparently.
 var Block = JsonSerializer.Deserialize<EvmBlock>(Json, Options);
 ```
 
@@ -154,7 +162,7 @@ var Response = await Socket.ReceiveJsonAsync<MyResponse>(Buffer, JsonOptions, Ca
 public static MyDto Read(ref Utf8JsonReader Reader)
 {
     var Symbol = Reader.GetStringOptimized();    // interned via StringPool.Shared
-    var Value  = Reader.GetHexUInt256();         // "0x..." → BigInteger
+    var Value  = Reader.GetHexUInt256();         // "0x..." → UInt256
     return new MyDto(Symbol, Value);
 }
 ```
@@ -180,6 +188,7 @@ public static MyDto Read(ref Utf8JsonReader Reader)
 | [`StringReadOnlySpanExtensions.cs`](Source/Texnomic.Types.Extensions/StringReadOnlySpanExtensions.cs) | `ReadOnlySpan<char>` | Zero-allocation hex parsing |
 | [`Utf8JsonReaderExtensions.cs`](Source/Texnomic.Types.Extensions/Utf8JsonReaderExtensions.cs) | `Utf8JsonReader` | Hex-token decoders, `GetStringOptimized` (`StringPool.Shared`) |
 | [`Json/HexBigIntegerJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexBigIntegerJsonConverter.cs) | `BigInteger` | `JsonConverter<BigInteger>` — `0x`-prefixed lowercase hex |
+| [`Json/HexUInt256JsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexUInt256JsonConverter.cs) | `UInt256` | `JsonConverter<UInt256>` — JSON-RPC quantity (`0x`, lowercase, no leading zeros) |
 | [`Json/HexByteArrayJsonConverter.cs`](Source/Texnomic.Types.Extensions/Json/HexByteArrayJsonConverter.cs) | `byte[]` | `JsonConverter<byte[]>` — `0x`-prefixed lowercase hex |
 
 ## Dependencies

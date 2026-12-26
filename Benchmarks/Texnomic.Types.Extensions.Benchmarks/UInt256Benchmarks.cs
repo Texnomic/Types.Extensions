@@ -33,6 +33,10 @@ public class UInt256Benchmarks
 
     private UInt256 WideDivisor;
 
+    private UInt256 Liquidity;
+
+    private UInt256 Q96;
+
     private BigInteger LeftNumber;
 
     private BigInteger RightNumber;
@@ -42,6 +46,10 @@ public class UInt256Benchmarks
     private BigInteger PrimeNumber;
 
     private BigInteger WideDivisorNumber;
+
+    private BigInteger LiquidityNumber;
+
+    private BigInteger Q96Number;
 
     [GlobalSetup]
     public void Setup()
@@ -80,6 +88,22 @@ public class UInt256Benchmarks
         WideDivisor = new UInt256(WideDivisorBytes);
 
         WideDivisorNumber = new BigInteger(WideDivisorBytes, isUnsigned: true, isBigEndian: true);
+
+        // A 128-bit liquidity and the 2^96 scale of a square-root price; the 160-bit Divisor
+        // above stands in for the price.
+        var LiquidityBytes = new byte[16];
+
+        Random.NextBytes(LiquidityBytes);
+
+        LiquidityBytes[0] |= 0x80;
+
+        Liquidity = new UInt256(LiquidityBytes);
+
+        LiquidityNumber = new BigInteger(LiquidityBytes, isUnsigned: true, isBigEndian: true);
+
+        Q96Number = BigInteger.One << 96;
+
+        Q96 = UInt256.FromBigInteger(Q96Number);
 
         Destination = new byte[32];
 
@@ -135,6 +159,27 @@ public class UInt256Benchmarks
 
     [Benchmark, BenchmarkCategory("AddMod")]
     public UInt256 UInt256AddMod() => UInt256.AddMod(Left, Right, Prime);
+
+    // Three shapes of A * B / C: mixed widths, a price times a liquidity over a power of two
+    // as concentrated-liquidity pools compute it, and three full-width operands.
+
+    [Benchmark(Baseline = true), BenchmarkCategory("MulDivMixed")]
+    public BigInteger BigIntegerMulDivMixed() => LeftNumber * DivisorNumber / WideDivisorNumber;
+
+    [Benchmark, BenchmarkCategory("MulDivMixed")]
+    public UInt256 UInt256MulDivMixed() => UInt256.MulDiv(Left, Divisor, WideDivisor);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("MulDivPrice")]
+    public BigInteger BigIntegerMulDivPrice() => DivisorNumber * LiquidityNumber / Q96Number;
+
+    [Benchmark, BenchmarkCategory("MulDivPrice")]
+    public UInt256 UInt256MulDivPrice() => UInt256.MulDiv(Divisor, Liquidity, Q96);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("MulDivFull")]
+    public BigInteger BigIntegerMulDivFull() => LeftNumber * RightNumber / Mask;
+
+    [Benchmark, BenchmarkCategory("MulDivFull")]
+    public UInt256 UInt256MulDivFull() => UInt256.MulDiv(Left, Right, UInt256.MaxValue);
 
     [Benchmark(Baseline = true), BenchmarkCategory("MulMod")]
     public BigInteger BigIntegerMulMod() => LeftNumber * RightNumber % PrimeNumber;

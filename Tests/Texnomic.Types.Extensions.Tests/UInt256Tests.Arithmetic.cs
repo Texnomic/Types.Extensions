@@ -293,6 +293,36 @@ public sealed partial class UInt256Tests
         Assert.Equal(new UInt256(2), Result);
     }
 
+    [Fact(DisplayName = "Operators Wrap Before A Remainder, So Ported BigInteger Code Must Call AddMod And MulMod.")]
+    public void OperatorsWrapBeforeRemainder()
+    {
+        // Arrange: with BigInteger, (A + B) % C and (A * B) % C are exact. With UInt256 the sum
+        // and the product wrap at 2^256 first, and the remainder of the wrapped value differs.
+        var Largest = UInt256.MaxValue;
+
+        var Seven = new UInt256(7);
+
+        var Twelve = new UInt256(12);
+
+        var Exact = ((Modulus - 1) + 1) % 7;
+
+        var ExactProduct = (Modulus - 1) * (Modulus - 1) % 12;
+
+        // Act
+        var WrappedSum = (Largest + UInt256.One) % Seven;
+
+        var WrappedProduct = Largest * Largest % Twelve;
+
+        // Assert
+        Assert.NotEqual(Exact, WrappedSum.ToBigInteger());
+
+        Assert.Equal(Exact, UInt256.AddMod(Largest, UInt256.One, Seven).ToBigInteger());
+
+        Assert.NotEqual(ExactProduct, WrappedProduct.ToBigInteger());
+
+        Assert.Equal(ExactProduct, UInt256.MulMod(Largest, Largest, Twelve).ToBigInteger());
+    }
+
     [Fact(DisplayName = "MulMod Does Not Wrap The Product Before Reducing.")]
     public void MulModNoWrap()
     {
@@ -544,5 +574,126 @@ public sealed partial class UInt256Tests
         Assert.True(Number(Left) * Number(Right) >= Modulus);
 
         Assert.Equal(Expected, Result.ToBigInteger());
+    }
+
+    [Theory(DisplayName = "MulDiv And MulDivRoundingUp Divide The Full Product, Or Report Why They Cannot.")]
+    [MemberData(nameof(EdgeTriples))]
+    public void MulDivFullWidth(string Left, string Right, string Denominator)
+    {
+        // Assert: one check per rounding direction against BigInteger.
+        AssertMulDiv(Word(Left), Word(Right), Word(Denominator));
+    }
+
+    [Theory(DisplayName = "MulDiv Matches Hand-Computed Fixed-Point Results.")]
+    [InlineData("100000000000000000000000000000000", "100000000000000000000000000000000", "100000000000000000000000000000000", "100000000000000000000000000000000")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")]
+    [InlineData("de0b6b3a7640000", "de0b6b3a7640000", "de0b6b3a7640000", "de0b6b3a7640000")]
+    [InlineData("7", "3", "2", "a")]
+    [InlineData("0", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "1", "0")]
+    public void MulDivKnownAnswers(string Left, string Right, string Denominator, string Expected)
+    {
+        // Act: the first row is 2^128 * 2^128 / 2^128, the Q128 fixed-point identity; the third
+        // is one ether times one ether over one ether; the fourth is 21 / 2 rounded down.
+        var Quotient = UInt256.MulDiv(Word(Left), Word(Right), Word(Denominator));
+
+        // Assert
+        Assert.Equal(Word(Expected), Quotient);
+    }
+
+    [Fact(DisplayName = "MulDivRoundingUp Rounds A Fraction Up And Leaves An Exact Quotient Alone.")]
+    public void MulDivRoundingUpDirection()
+    {
+        // Arrange
+        var Seven = new UInt256(7);
+
+        var Three = new UInt256(3);
+
+        // Assert: 21 / 2 is 10.5; 21 / 7 is exactly 3.
+        Assert.Equal(new UInt256(10), UInt256.MulDiv(Seven, Three, new UInt256(2)));
+
+        Assert.Equal(new UInt256(11), UInt256.MulDivRoundingUp(Seven, Three, new UInt256(2)));
+
+        Assert.Equal(Three, UInt256.MulDiv(Seven, Three, Seven));
+
+        Assert.Equal(Three, UInt256.MulDivRoundingUp(Seven, Three, Seven));
+    }
+
+    [Fact(DisplayName = "MulDiv Throws On A Zero Denominator, Unlike The EVM Opcode Methods.")]
+    public void MulDivZeroDenominator()
+    {
+        // Assert
+        Assert.Throws<DivideByZeroException>(() => UInt256.MulDiv(UInt256.One, UInt256.One, UInt256.Zero));
+
+        Assert.Throws<DivideByZeroException>(() => UInt256.MulDivRoundingUp(UInt256.One, UInt256.One, UInt256.Zero));
+    }
+
+    [Fact(DisplayName = "MulDiv Throws When The Quotient Needs More Than 256 Bits.")]
+    public void MulDivOverflow()
+    {
+        // Arrange: (2^256 - 1)^2 / (2^256 - 2) is 2^256, one more than fits.
+        var Largest = UInt256.MaxValue;
+
+        var NextLargest = Word(Modulus - 2);
+
+        // Assert
+        Assert.Throws<OverflowException>(() => UInt256.MulDiv(Largest, Largest, NextLargest));
+
+        Assert.Throws<OverflowException>(() => UInt256.MulDiv(Largest, new UInt256(2), UInt256.One));
+    }
+
+    [Fact(DisplayName = "MulDivRoundingUp Throws When Only The Rounding Pushes The Quotient Past 256 Bits.")]
+    public void MulDivRoundingUpOverflow()
+    {
+        // Arrange: (2^256 - 2) * (2^255 + 6) = (2^256 - 1) * (2^255 + 5) + (2^255 - 7), so the
+        // quotient by 2^255 + 5 is exactly the largest word with a non-zero remainder.
+        var Left = Word(Modulus - 2);
+
+        var Right = Word(SignBit + 6);
+
+        var Denominator = Word(SignBit + 5);
+
+        // Act
+        var Floor = UInt256.MulDiv(Left, Right, Denominator);
+
+        // Assert
+        Assert.Equal(UInt256.MaxValue, Floor);
+
+        Assert.Throws<OverflowException>(() => UInt256.MulDivRoundingUp(Left, Right, Denominator));
+    }
+
+    /// <summary>
+    /// Checks both rounding directions against <see cref="BigInteger"/>: the exact value when
+    /// it fits, and the documented exception when the denominator is zero or the result does not fit.
+    /// </summary>
+    private static void AssertMulDiv(UInt256 Left, UInt256 Right, UInt256 Denominator)
+    {
+        var Divisor = Denominator.ToBigInteger();
+
+        if (Divisor.IsZero)
+        {
+            Assert.Throws<DivideByZeroException>(() => UInt256.MulDiv(Left, Right, Denominator));
+
+            Assert.Throws<DivideByZeroException>(() => UInt256.MulDivRoundingUp(Left, Right, Denominator));
+
+            return;
+        }
+
+        var Product = Left.ToBigInteger() * Right.ToBigInteger();
+
+        var Floor = BigInteger.DivRem(Product, Divisor, out var Rest);
+
+        var Ceiling = Rest.IsZero
+            ? Floor
+            : Floor + 1;
+
+        if (Floor < Modulus)
+            Assert.Equal(Floor, UInt256.MulDiv(Left, Right, Denominator).ToBigInteger());
+        else
+            Assert.Throws<OverflowException>(() => UInt256.MulDiv(Left, Right, Denominator));
+
+        if (Ceiling < Modulus)
+            Assert.Equal(Ceiling, UInt256.MulDivRoundingUp(Left, Right, Denominator).ToBigInteger());
+        else
+            Assert.Throws<OverflowException>(() => UInt256.MulDivRoundingUp(Left, Right, Denominator));
     }
 }

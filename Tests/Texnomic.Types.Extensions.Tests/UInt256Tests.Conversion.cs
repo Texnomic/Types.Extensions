@@ -408,4 +408,265 @@ public sealed partial class UInt256Tests
         // Assert
         Assert.Equal(Expected, new BigInteger(Converted));
     }
+
+    [Theory(DisplayName = "AsHex Writes The Same Text As BigInteger AsHex.")]
+    [MemberData(nameof(Edges))]
+    public void AsHexMatchesBigInteger(string Value)
+    {
+        // Arrange
+        var Oracle = Number(Value);
+
+        // Act
+        var Prefixed = Word(Value).AsHex();
+
+        var Bare = Word(Value).AsHex(Prefixed: false);
+
+        // Assert
+        Assert.Equal(Oracle.AsHex(), Prefixed);
+
+        Assert.Equal(Oracle.AsHex(Prefixed: false), Bare);
+
+        Assert.Equal(Word(Value).ToString(), Prefixed);
+    }
+
+    [Theory(DisplayName = "AsPaddedHex Writes The Same Text As BigInteger AsPaddedHex At Full Width.")]
+    [MemberData(nameof(Edges))]
+    public void AsPaddedHexMatchesBigInteger(string Value)
+    {
+        // Arrange
+        var Oracle = Number(Value);
+
+        // Act
+        var Prefixed = Word(Value).AsPaddedHex(Width: 32);
+
+        var Bare = Word(Value).AsPaddedHex(Width: 32, Prefixed: false);
+
+        // Assert
+        Assert.Equal(Oracle.AsPaddedHex(Width: 32), Prefixed);
+
+        Assert.Equal(Oracle.AsPaddedHex(Width: 32, Prefixed: false), Bare);
+
+        Assert.Equal(64, Bare.Length);
+    }
+
+    [Fact(DisplayName = "AsPaddedHex Pads An Address To 20 Bytes And Rejects A Width That Is Too Narrow.")]
+    public void AsPaddedHexWidth()
+    {
+        // Arrange: the zero-padded form of the address 0x...dead, and a value of 21 bytes.
+        var Address = new UInt256(0xdead);
+
+        var Wide = Word(BigInteger.One << 160);
+
+        // Assert
+        Assert.Equal($"0x{new string('0', 36)}dead", Address.AsPaddedHex(Width: 20));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => Wide.AsPaddedHex(Width: 20));
+    }
+
+    [Fact(DisplayName = "Smaller Unsigned Types Convert Implicitly.")]
+    public void ImplicitFromUnsigned()
+    {
+        // Arrange
+        byte Small = 0xff;
+
+        ushort Medium = 0xffff;
+
+        var Large = uint.MaxValue;
+
+        // Act
+        UInt256 FromByte = Small;
+
+        UInt256 FromUInt16 = Medium;
+
+        UInt256 FromUInt32 = Large;
+
+        // Assert
+        Assert.Equal(new UInt256(0xff), FromByte);
+
+        Assert.Equal(new UInt256(0xffff), FromUInt16);
+
+        Assert.Equal(new UInt256(0xffffffff), FromUInt32);
+    }
+
+    [Fact(DisplayName = "FromInt64 Converts A Signed Integer That Is Not Negative.")]
+    public void FromInt64NonNegative()
+    {
+        // Arrange
+        var Count = 42;
+
+        // Act
+        var FromInt32 = UInt256.FromInt64(Count);
+
+        var FromInt64 = UInt256.FromInt64(long.MaxValue);
+
+        // Assert
+        Assert.Equal(new UInt256(42), FromInt32);
+
+        Assert.Equal(new UInt256((ulong)long.MaxValue), FromInt64);
+    }
+
+    [Theory(DisplayName = "FromInt64 Rejects A Negative Value Instead Of Wrapping It.")]
+    [InlineData(-1L)]
+    [InlineData(long.MinValue)]
+    public void FromInt64Negative(long Value)
+    {
+        // Assert
+        Assert.Throws<OverflowException>(() => UInt256.FromInt64(Value));
+    }
+
+    [Fact(DisplayName = "Casts From Every Unsigned Type And From Char Compile And Keep The Value.")]
+    public void CastsFromUnsigned()
+    {
+        // Arrange: these casts must stay unambiguous. An explicit operator from int or long
+        // would make each of them a compile error (CS0457), which is why there is none.
+        byte Small = 0xff;
+
+        ushort Medium = 0xffff;
+
+        var Large = uint.MaxValue;
+
+        var Largest = ulong.MaxValue;
+
+        var Letter = 'A';
+
+        // Act
+        var FromByte = (UInt256)Small;
+
+        var FromUInt16 = (UInt256)Medium;
+
+        var FromUInt32 = (UInt256)Large;
+
+        var FromUInt64 = (UInt256)Largest;
+
+        var FromChar = (UInt256)Letter;
+
+        UInt256 AssignedChar = Letter;
+
+        // Assert
+        Assert.Equal(new UInt256(0xff), FromByte);
+
+        Assert.Equal(new UInt256(0xffff), FromUInt16);
+
+        Assert.Equal(new UInt256(0xffffffff), FromUInt32);
+
+        Assert.Equal(new UInt256(ulong.MaxValue), FromUInt64);
+
+        Assert.Equal(new UInt256(65), FromChar);
+
+        Assert.Equal(FromChar, AssignedChar);
+    }
+
+    [Fact(DisplayName = "Literals Convert, Add And Compare Without A Cast.")]
+    public void LiteralsConvert()
+    {
+        // Arrange
+        UInt256 FromLiteral = 5;
+
+        UInt256 FromUnsignedLiteral = 5u;
+
+        var Cast = (UInt256)5;
+
+        var CastLong = (UInt256)5L;
+
+        // Act
+        var Sum = FromLiteral + 1;
+
+        var SumUnsigned = FromLiteral + 1u;
+
+        // Assert
+        Assert.Equal(new UInt256(5), FromLiteral);
+
+        Assert.Equal(FromLiteral, FromUnsignedLiteral);
+
+        Assert.Equal(FromLiteral, Cast);
+
+        Assert.Equal(FromLiteral, CastLong);
+
+        Assert.Equal(new UInt256(6), Sum);
+
+        Assert.Equal(Sum, SumUnsigned);
+
+        Assert.True(FromLiteral > 4u);
+
+        Assert.False(FromLiteral == 0);
+    }
+
+    [Theory(DisplayName = "TryToInt32 Reports Whether The Value Fits Instead Of Saturating.")]
+    [InlineData("0", true, 0)]
+    [InlineData("ff", true, 255)]
+    [InlineData("7fffffff", true, int.MaxValue)]
+    [InlineData("80000000", false, 0)]
+    [InlineData("10000000000000001", false, 0)]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", false, 0)]
+    public void TryToInt32Boundaries(string Value, bool Fits, int Expected)
+    {
+        // Act
+        var Converted = Word(Value).TryToInt32(out var Result);
+
+        // Assert
+        Assert.Equal(Fits, Converted);
+
+        Assert.Equal(Expected, Result);
+    }
+
+    [Theory(DisplayName = "TryToInt64 Reports Whether The Value Fits.")]
+    [InlineData("0", true, 0L)]
+    [InlineData("7fffffffffffffff", true, long.MaxValue)]
+    [InlineData("8000000000000000", false, 0L)]
+    [InlineData("10000000000000000", false, 0L)]
+    public void TryToInt64Boundaries(string Value, bool Fits, long Expected)
+    {
+        // Act
+        var Converted = Word(Value).TryToInt64(out var Result);
+
+        // Assert
+        Assert.Equal(Fits, Converted);
+
+        Assert.Equal(Expected, Result);
+    }
+
+    [Theory(DisplayName = "TryToUInt64 Reports Whether The Value Fits.")]
+    [InlineData("0", true, 0UL)]
+    [InlineData("ffffffffffffffff", true, ulong.MaxValue)]
+    [InlineData("10000000000000000", false, 0UL)]
+    [InlineData("10000000000000001", false, 0UL)]
+    public void TryToUInt64Boundaries(string Value, bool Fits, ulong Expected)
+    {
+        // Act
+        var Converted = Word(Value).TryToUInt64(out var Result);
+
+        // Assert
+        Assert.Equal(Fits, Converted);
+
+        Assert.Equal(Expected, Result);
+    }
+
+    [Theory(DisplayName = "IsSignBitSet And ToSignedBigInteger Read The Word As 256-Bit Two's Complement.")]
+    [MemberData(nameof(Edges))]
+    public void SignedView(string Value)
+    {
+        // Arrange
+        var Expected = Signed(Number(Value));
+
+        // Act
+        var IsSignBitSet = Word(Value).IsSignBitSet;
+
+        var View = Word(Value).ToSignedBigInteger();
+
+        // Assert
+        Assert.Equal(Expected.Sign < 0, IsSignBitSet);
+
+        Assert.Equal(Expected, View);
+    }
+
+    [Fact(DisplayName = "The Signed View Runs From Minus 2^255 To 2^255 Minus One.")]
+    public void SignedViewRange()
+    {
+        // Assert
+        Assert.Equal(BigInteger.MinusOne, UInt256.MaxValue.ToSignedBigInteger());
+
+        Assert.Equal(-SignBit, Word(SignBit).ToSignedBigInteger());
+
+        Assert.Equal(SignBit - 1, Word(SignBit - 1).ToSignedBigInteger());
+    }
 }
