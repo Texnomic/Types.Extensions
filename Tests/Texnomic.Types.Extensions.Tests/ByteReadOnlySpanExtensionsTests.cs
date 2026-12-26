@@ -140,4 +140,33 @@ public sealed class ByteReadOnlySpanExtensionsTests
         // Assert
         Assert.Throws<OverflowException>(() => ((ReadOnlySpan<byte>)Bytes).ToUInt32());
     }
+
+    [Theory(DisplayName = "ToInt256 Takes The Sign From Bit 255 Of The Full Word Of A Read-Only Span.")]
+    [InlineData("ff", "255")]
+    [InlineData("80", "128")]
+    [InlineData("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "57896044618658097711785492504343953926634992332820282019728792003956564819967")]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1")]
+    [InlineData("fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9", "-7")]
+    public void ToInt256FullWidth(string Hex, string Expected)
+    {
+        // Arrange: a short input is zero-extended, so one byte 0xff is 255 and not -1.
+        ReadOnlySpan<byte> Bytes = Convert.FromHexString(Hex);
+
+        // Act
+        var Value = Bytes.ToInt256();
+
+        // Assert
+        Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value);
+    }
+
+    [Fact(DisplayName = "ToInt256 Rejects More Than 32 Bytes Of A Read-Only Span.")]
+    public void ToInt256Long()
+    {
+        // Arrange
+        var Bytes = new byte[33];
+
+        // Assert
+        Assert.Throws<ArgumentException>(() => ((ReadOnlySpan<byte>)Bytes).ToInt256());
+    }
 }

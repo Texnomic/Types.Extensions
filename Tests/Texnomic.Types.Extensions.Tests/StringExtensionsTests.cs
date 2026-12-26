@@ -105,4 +105,24 @@ public sealed class StringExtensionsTests
         // Assert
         Assert.Equal(new BigDecimal((BigInteger.One << 264) - 1), Value);
     }
+
+    [Theory(DisplayName = "HexToInt256 Takes The Sign From Bit 255 Of The Full Word.")]
+    [InlineData("0xff", "255")]
+    [InlineData("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1")]
+    [InlineData("0x8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    public void HexToInt256FullWidth(string Text, string Expected)
+    {
+        // Arrange: a copy, because HexToInt256 goes through HexToBytes, which may align in place.
+        var Copy = new string(Text.AsSpan());
+
+        // Act
+        var Value = Copy.HexToInt256();
+
+        var FromSpan = new string(Text.AsSpan()).AsSpan().HexToInt256();
+
+        // Assert
+        Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value);
+
+        Assert.Equal(Value, FromSpan);
+    }
 }

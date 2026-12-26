@@ -65,7 +65,11 @@ public static class Utf8JsonReaderExtensions
             return StringReadOnlySpanExtensions.ParseHexDigits(Digits[..Count]);
         }
 
-        /// <summary>Reads the current token as a signed 256-bit integer.</summary>
+        /// <summary>
+        /// Reads the current token as a signed 256-bit word in two's complement: the sign is bit
+        /// 255, and fewer than 64 digits are zero-extended.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public BigInteger GetHexInt256() => Reader.GetHexBytes().ToInt256();
 
         /// <summary>Reads the current token as an unsigned 64-bit integer.</summary>

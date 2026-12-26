@@ -34,7 +34,11 @@ public static class StringExtensions
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public UInt256 HexToUInt256() => Value.AsSpan().HexToUInt256();
 
-        /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into a signed 256-bit integer (two's-complement).</summary>
+        /// <summary>
+        /// Parses a <c>0x</c>-prefixed hexadecimal string into a signed 256-bit word in two's
+        /// complement: the sign is bit 255. Fewer than 64 digits are zero-extended.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public BigInteger HexToInt256() => Value.AsSpan().HexToInt256();
 
         /// <summary>Parses a <c>0x</c>-prefixed hexadecimal string into an unsigned 64-bit integer.</summary>

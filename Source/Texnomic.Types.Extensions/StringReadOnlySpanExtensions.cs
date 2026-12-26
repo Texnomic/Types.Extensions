@@ -49,7 +49,11 @@ public static class StringReadOnlySpanExtensions
             return ParseHexDigits(Value[2..]);
         }
 
-        /// <summary>Parses the <c>0x</c>-prefixed hex span into a signed 256-bit integer (two's-complement).</summary>
+        /// <summary>
+        /// Parses the <c>0x</c>-prefixed hex span into a signed 256-bit word in two's complement:
+        /// the sign is bit 255. Fewer than 64 digits are zero-extended, so <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public BigInteger HexToInt256() => Value.HexToBytes().ToInt256();
 
         /// <summary>Parses the <c>0x</c>-prefixed hex span into an unsigned 64-bit integer.</summary>
