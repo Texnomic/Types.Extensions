@@ -46,11 +46,11 @@ Length is checked, not value, so that a caller cannot pass a 40-byte buffer and 
 
 For unsigned values of any length there is now `ToBigInteger` on the same three receivers. The `BigDecimal` helpers (`HexToBigDecimal`, `GetHexBigDecimal`) and `HexBigIntegerJsonConverter` use it, so they are as unbounded as before.
 
-### `HexToUInt256` reads digits directly and does not check the prefix
+### `HexToUInt256` reads digits directly and accepts the aligned prefix
 
-`HexToUInt256` on `string` and `ReadOnlySpan<char>` skips the two prefix characters without looking at them, as every hex member of this library always has, and reads the digits straight into the four limbs. It allocates nothing and does not modify its input. Text shorter than two characters, or a character that is not a hex digit, is a `FormatException`. A bare prefix with no digits is zero.
+`HexToUInt256` on `string` and `ReadOnlySpan<char>` requires its first two characters to be `0x`, `0X` or `00`, and reads the digits after them straight into the four limbs. It allocates nothing and does not modify its input. Anything else in the first two characters, text shorter than two characters, or a character that is not a hex digit, is a `FormatException`. A bare prefix with no digits is zero.
 
-Not checking the prefix is deliberate, and follows from the next section: a string that has been through `HexToBytes` may read `00abc` instead of `0xabc`, and has to parse to the same value. A strict check was tried during review and failed for exactly that reason, on a pooled string that another reader had aligned.
+`00` is accepted because of the next section: a string that has been through `HexToBytes` reads `00abc` instead of `0xabc`, and has to parse to the same value. A check for `0x` alone was tried during review and failed for exactly that reason, on a pooled string that another reader had aligned. Before this change the two characters were dropped without being looked at, so `"1234"` read as `0x34`; that is now an error, and is listed as breaking. No caller in the repositories that use this library passes unprefixed hex.
 
 ### `GetHexUInt256` and the JSON converter are strict, and read UTF-8
 
@@ -60,7 +60,7 @@ Not checking the prefix is deliberate, and follows from the next section: a stri
 - The value must start with `0x` or `0X`, followed by at most 64 hex digits in either letter case, leading zeros allowed.
 - A bare `0x` is read as zero. JSON-RPC says a quantity has at least one digit; the lenient reading is kept because an empty value was zero before this change and nodes do return bare prefixes for empty data. This is listed under open questions.
 
-They parse the token's UTF-8 bytes directly. No string is created and the shared string pool is not used, so the result cannot depend on a pooled string that `GetHexBytes` has aligned in place.
+They parse the token's UTF-8 bytes directly. No string is created and the shared string pool is not used, so the result cannot depend on a pooled string that `GetHexBytes` has aligned in place. JSON escape sequences are decoded first (`"0x\u0031"` is 1), and a value split across buffer segments is read whole.
 
 `GetHexUInt256` throws `InvalidOperationException` for a wrong token, `FormatException` for a missing prefix or a bad digit, and `ArgumentException` for more than 64 digits. The converter turns all three into `JsonException`, with the cause as the inner exception, so a caller that catches `JsonException` around deserialization sees every bad value.
 
@@ -94,18 +94,39 @@ Reads and writes a `UInt256` as a JSON-RPC quantity: `0x`, lowercase, no leading
 
 It supports values only. Property names (dictionary keys) are left out on purpose; see the open questions. `GetHexUInt256` itself does read a property-name token, for callers that walk an object by hand.
 
-### Signed 256-bit decoding (applied; awaiting the maintainer's confirmation)
+### Signed 256-bit decoding (applied; the rule awaits the maintainer's ruling)
 
-`ToInt256` on the three byte receivers, `HexToInt256` and `GetHexInt256` now read the input as a 256-bit two's complement word: shorter input is zero-extended, and the sign is bit 255. One byte `0xff` is 255. More than 32 bytes throws `ArgumentException`. Before, the sign was taken at the input's own length, so `0xff` was -1.
+`ToInt256` on the three byte receivers, `HexToInt256` and `GetHexInt256` currently read the input as a 256-bit two's complement word: shorter input is zero-extended, and the sign is bit 255. More than 32 bytes throws `ArgumentException`. Before, the sign was taken at the input's own length. The change is in its own commit so that it can be reverted alone. The narrow decoders (`ToInt32`, `ToInt64`) are not changed; see the open questions.
 
-This is what the ABI and the EVM mean by a signed word. Every current caller that could be found passes 32 bytes, for which the result is the same under both rules. It is in its own commit so that it can be reverted alone.
+**What the evidence shows about callers.** An earlier version of this record said some callers rely on the sign being taken at the input's length. That was wrong. Every call site of `ToInt256` that could be found in the repositories that use this library passes exactly 32 bytes: ABI word readers, and an interpreter whose stack left-pads every item to 32 bytes before it is read. For 32-byte input the two rules give the same result. No caller of `HexToInt256` or `GetHexInt256` was found.
 
-The narrow decoders are **not** changed and stay inconsistent; see the open questions.
+**What the evidence shows about round trips.** `BigInteger.ToBytes()` writes a non-negative value as unsigned bytes and a negative one as minimal-length two's complement. So -1 and 255 are both the single byte `0xff`, and no reader can tell them apart. Neither rule round-trips every value (big-endian shown; little-endian is the same bytes reversed):
+
+| Value | `ToBytes()` | Read back, sign at input length (before) | Read back, zero-extended to 256 bits (now) |
+|---|---|---:|---:|
+| 0 | `00` | 0 | 0 |
+| 255 | `ff` | **-1** | 255 |
+| -1 | `ff` | -1 | **255** |
+| -128 | `80` | -128 | **128** |
+| -129 | `ff7f` | -129 | **65407** |
+| -2^31 | `80000000` | -2^31 | **2^31** |
+| 2^255 - 1 | `7fff...ff` (32 bytes) | 2^255 - 1 | 2^255 - 1 |
+| -2^255 | `8000...00` (32 bytes) | -2^255 | -2^255 |
+
+The previous rule lost every non-negative value whose top byte has its high bit set; the current rule loses every negative value shorter than 32 bytes. A test, `ToBytesToInt256RoundTrip`, pins both columns. One caller does write a possibly negative result with `ToBytes()` and read it back with `ToInt256`: the interpreter above. Its stack zero-pads the minimal bytes to 32 before the read, so a negative result comes back positive under both rules; that is in its own code and neither rule changes it.
+
+**Options, none chosen here:**
+
+1. Revert to the sign at the input's own length. Negative values written by `ToBytes()` round-trip again; 255 written by `ToBytes()` reads back as -1 again. Current callers see no difference.
+2. Keep zero-extension and make the write side unambiguous: a signed write that always emits a full 32-byte two's complement word. `BigInteger.ToBytes()` and `TryWriteBytes()` would either change for negative values or gain a named sibling, and `AsPaddedHex` on a negative value would follow. Every value from -2^255 to 2^255 - 1 then round-trips. Callers that push a negative `BigInteger.ToBytes()` would start getting 32 bytes instead of the minimal length.
+3. Keep zero-extension, leave the write side, and document that `ToBytes()` and `ToInt256` are not a pair for negative values.
+
+Recommendation: option 2 as a named sibling (a 32-byte signed write beside `ToBytes()`, which stays as it is), so that nothing existing changes and the signed pair is exact. Until the ruling, the code is as option 3.
 
 ### Additions to `UInt256` for callers porting from `BigInteger`
 
 - `AsHex(Prefixed)` and `AsPaddedHex(Width, Prefixed)`, with exactly the text the `BigInteger` extensions give for the same value. They exist so that call sites written against a decoded `BigInteger` keep compiling and printing the same.
-- Explicit conversions from `int` and `long`, and `FromInt64`, which throw `OverflowException` on a negative value. They are explicit so that they cannot apply silently: `ShiftLeft(Value, 8)` and the other swapped calls of 0001 still fail to compile with CS1503, and an `int` variable still does not convert implicitly (CS0266). `byte`, `ushort` and `uint` already converted implicitly through `ulong`, and no operator was added for them.
+- `FromInt64`, which throws `OverflowException` on a negative value; an `int` widens to it. It is a method and not a conversion operator. Explicit operators from `int` and `long` were added and then removed during review: with them, `(UInt256)SomeUInt` became ambiguous between the `long` operator and the implicit `ulong` one, and `(UInt256)SomeByte`, `SomeUShort` and `SomeChar` between the `int` and `long` ones (error CS0457), although all four compiled before. A compile probe over every integer type confirmed that the set of casts and assignments that compile is now exactly what it was before this change: `byte`, `ushort`, `uint`, `ulong`, `char` and integer literals convert; `sbyte`, `short`, `int` and `long` variables do not, and go through `FromInt64`. Tests hold the cases that compile. The swapped calls of 0001 (`ShiftLeft(Value, 8)` and the others) still fail with CS1503.
 - `TryToInt32`, `TryToInt64`, `TryToUInt64`: narrowing that reports failure. Rule of use: a shift count or byte index saturates (`ToInt32Saturating`), because a huge count has a defined result; a memory offset, a length or a jump destination must fail (`TryToInt32`), because there is no meaningful substitute.
 - `IsSignBitSet` and `ToSignedBigInteger()`: bit 255, and the word as a signed integer from -2^255 to 2^255 - 1, for display and tracing. The name is not `IsNegative`, because the type is unsigned and a value is negative only under one reading of it.
 
@@ -117,7 +138,8 @@ The narrow decoders are **not** changed and stay inconsistent; see the open ques
    - Callers rely on both forms: some decode offsets and lengths from arrays and need the unsigned reading, others decode words from spans. Tests named "Pinned: ..." hold the current behaviour.
    - Options: (a) make all of them unsigned and add signed variants by name; (b) make all of them 256-bit two's complement like `ToInt256`; (c) leave them.
 2. **A bare `0x` is zero** in `HexToUInt256`, `GetHexUInt256` and the converter. Strict JSON-RPC would reject it.
-3. **`HexToUInt256` does not check its prefix.** It cannot, while `HexToBytes` aligns in place. A separate strict member could be added for input that is known not to be shared.
+3. **`HexToUInt256` accepts `00` as a prefix.** It has to, while `HexToBytes` aligns in place, so unprefixed hex that happens to start with `00` is read as if prefixed.
+7. **The signed 256-bit rule and its write side**: the three options above.
 4. **`UInt256` as a JSON dictionary key.** Keys are text, and callers differ on whether a word key is decimal or hexadecimal. The converter does not implement `ReadAsPropertyName` or `WriteAsPropertyName` until that is decided.
 5. **The version property.** 2.0.0 is recorded in the changelog as intended; the property in `Directory.Build.props` still says 1.0.0.
 6. **Overflow-reporting arithmetic** (`AddOverflow`, `SubtractUnderflow`, `MultiplyOverflow`) is deferred to a follow-up.
