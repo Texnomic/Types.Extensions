@@ -63,7 +63,7 @@ Operators and named methods differ on purpose in four places:
 | Shift by 256 or more | `<<` and `>>` use the count modulo 256 | `ShiftLeft`, `ShiftRight` return zero; `ShiftRightArithmetic` returns zero or all ones |
 | Signed and modular opcodes | none | `SignedDivide`, `SignedMod`, `AddMod`, `MulMod`, `Exp`, `SignExtend`, `SignedLessThan`, `SignedGreaterThan`, `GetByte` |
 
-The named methods take their arguments in EVM stack order, top first: `ShiftLeft(Shift, Value)`, `SignExtend(ByteIndex, Value)`. The named shifts and `SignExtend` take the count or index as a `UInt256`; with an `int` count, use the `<<`, `>>` and `>>>` operators.
+The named methods take their arguments in EVM stack order, top first: `ShiftLeft(Shift, Value)`, `SignExtend(ByteIndex, Value)`. The shift count and byte index are `int`, so a call with its arguments swapped does not compile. A count popped from the stack as a word goes through `ToInt32Saturating()`, which keeps a huge count huge: `UInt256.ShiftLeft(Popped.ToInt32Saturating(), Value)`.
 
 The `ToUInt256` / `HexToUInt256` extension methods elsewhere in this library still return `BigInteger`. See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) for the design record.
 
