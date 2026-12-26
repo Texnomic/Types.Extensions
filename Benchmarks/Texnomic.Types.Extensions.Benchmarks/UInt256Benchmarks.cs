@@ -33,6 +33,8 @@ public class UInt256Benchmarks
 
     private UInt256 Prime;
 
+    private UInt256 WideDivisor;
+
     private BigInteger LeftNumber;
 
     private BigInteger RightNumber;
@@ -40,6 +42,8 @@ public class UInt256Benchmarks
     private BigInteger DivisorNumber;
 
     private BigInteger PrimeNumber;
+
+    private BigInteger WideDivisorNumber;
 
     [GlobalSetup]
     public void Setup()
@@ -67,6 +71,17 @@ public class UInt256Benchmarks
 
         // The secp256k1 field prime, the modulus of most on-chain MULMOD calls.
         var PrimeBytes = Convert.FromHexString("fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f");
+
+        // A 224-bit divisor: four limbs, so division takes the widest path.
+        var WideDivisorBytes = new byte[28];
+
+        Random.NextBytes(WideDivisorBytes);
+
+        WideDivisorBytes[0] |= 0x80;
+
+        WideDivisor = new UInt256(WideDivisorBytes);
+
+        WideDivisorNumber = new BigInteger(WideDivisorBytes, isUnsigned: true, isBigEndian: true);
 
         Destination = new byte[32];
 
@@ -104,6 +119,24 @@ public class UInt256Benchmarks
 
     [Benchmark, BenchmarkCategory("Divide")]
     public UInt256 UInt256Divide() => UInt256.Divide(Left, Divisor);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("Mod")]
+    public BigInteger BigIntegerMod() => LeftNumber % DivisorNumber;
+
+    [Benchmark, BenchmarkCategory("Mod")]
+    public UInt256 UInt256Mod() => UInt256.Mod(Left, Divisor);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("DivideWide")]
+    public BigInteger BigIntegerDivideWide() => LeftNumber / WideDivisorNumber;
+
+    [Benchmark, BenchmarkCategory("DivideWide")]
+    public UInt256 UInt256DivideWide() => UInt256.Divide(Left, WideDivisor);
+
+    [Benchmark(Baseline = true), BenchmarkCategory("AddMod")]
+    public BigInteger BigIntegerAddMod() => (LeftNumber + RightNumber) % PrimeNumber;
+
+    [Benchmark, BenchmarkCategory("AddMod")]
+    public UInt256 UInt256AddMod() => UInt256.AddMod(Left, Right, Prime);
 
     [Benchmark(Baseline = true), BenchmarkCategory("MulMod")]
     public BigInteger BigIntegerMulMod() => LeftNumber * RightNumber % PrimeNumber;
