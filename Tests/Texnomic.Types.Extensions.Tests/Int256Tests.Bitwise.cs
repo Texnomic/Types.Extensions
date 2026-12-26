@@ -22,7 +22,7 @@ public sealed partial class Int256Tests
             AssertBitwise(NextOperand(Random), NextOperand(Random));
     }
 
-    [Fact(DisplayName = "Shift Operators Mask The Count And Named Shifts Saturate, On Every Edge Value And Count.")]
+    [Fact(DisplayName = "Shift Operators Mask The Count And The EVM Path Through UInt256 Saturates, On Every Edge Value And Count.")]
     public void EdgeShifts()
     {
         foreach (var Number in Edges)
@@ -32,7 +32,7 @@ public sealed partial class Int256Tests
         }
     }
 
-    [Fact(DisplayName = "Shift Operators Mask The Count And Named Shifts Saturate, On Random Operands And Counts.")]
+    [Fact(DisplayName = "Shift Operators Mask The Count And The EVM Path Through UInt256 Saturates, On Random Operands And Counts.")]
     public void RandomShifts()
     {
         // Arrange
@@ -60,14 +60,6 @@ public sealed partial class Int256Tests
         Assert.Equal(Value >>> Effective, Value >>> Count);
     }
 
-    [Fact(DisplayName = "A Negative Named Shift Count Throws ArgumentOutOfRangeException.")]
-    public void NegativeNamedShiftCount()
-    {
-        Assert.Throws<ArgumentOutOfRangeException>(() => Int256.ShiftLeft(-1, Int256.One));
-
-        Assert.Throws<ArgumentOutOfRangeException>(() => Int256.ShiftRight(-1, Int256.One));
-    }
-
     [Fact(DisplayName = "Right Shift Is Arithmetic On A Negative Value And The Unsigned Right Shift Is Logical.")]
     public void RightShiftKinds()
     {
@@ -85,13 +77,35 @@ public sealed partial class Int256Tests
 
         Assert.Equal(Int256.MaxValue, Int256.NegativeOne >>> 1);
 
-        Assert.Equal(Int256.NegativeOne, Int256.ShiftRight(256, MinusEight));
+    }
 
-        Assert.Equal(Int256.Zero, Int256.ShiftRight(256, Int256.MaxValue));
+    [Theory(DisplayName = "EVM SAR And SHL Are Reached Through The Unsigned Reading And Saturate At A Count Of 256.")]
+    [InlineData(256)]
+    [InlineData(257)]
+    [InlineData(1000)]
+    [InlineData(int.MaxValue)]
+    public void EvmShiftsThroughUnsigned(int Count)
+    {
+        // Arrange
+        Int256 MinusEight = -8;
 
-        Assert.Equal(Int256.Zero, Int256.ShiftLeft(256, Int256.NegativeOne));
+        // Act: the documented path. The count is typed int and the value UInt256, so they cannot be swapped.
+        var Sar = UInt256.ShiftRightArithmetic(Count, MinusEight.AsUnsigned()).AsSigned();
 
-        Assert.Equal(Int256.MinValue, Int256.ShiftLeft(255, Int256.One));
+        var SarOfPositive = UInt256.ShiftRightArithmetic(Count, Int256.MaxValue.AsUnsigned()).AsSigned();
+
+        var Shl = UInt256.ShiftLeft(Count, Int256.NegativeOne.AsUnsigned()).AsSigned();
+
+        // Assert
+        Assert.Equal(Int256.NegativeOne, Sar);
+
+        Assert.Equal(Int256.Zero, SarOfPositive);
+
+        Assert.Equal(Int256.Zero, Shl);
+
+        Assert.Equal((Int256)(-4), UInt256.ShiftRightArithmetic(1, MinusEight.AsUnsigned()).AsSigned());
+
+        Assert.Equal(Int256.MinValue, UInt256.ShiftLeft(255, Int256.One.AsUnsigned()).AsSigned());
     }
 
     [Fact(DisplayName = "Comparison Is Signed On Every Pair Of Edge Values.")]
@@ -179,7 +193,7 @@ public sealed partial class Int256Tests
 
         AssertEqual(Reduce(Unsigned >> Masked), Value >>> Count, $"{Number} >>> {Count}");
 
-        // Assert: named shifts saturate at 256.
+        // Assert: the EVM shifts, reached through the unsigned reading, saturate at 256.
         var Left = Count >= 256
             ? BigInteger.Zero
             : Reduce(Number << Count);
@@ -188,9 +202,9 @@ public sealed partial class Int256Tests
             ? (Number.Sign < 0 ? BigInteger.MinusOne : BigInteger.Zero)
             : Number >> Count;
 
-        AssertEqual(Left, Int256.ShiftLeft(Count, Value), $"ShiftLeft({Count}, {Number})");
+        AssertEqual(Left, UInt256.ShiftLeft(Count, Value.AsUnsigned()).AsSigned(), $"ShiftLeft({Count}, {Number})");
 
-        AssertEqual(Right, Int256.ShiftRight(Count, Value), $"ShiftRight({Count}, {Number})");
+        AssertEqual(Right, UInt256.ShiftRightArithmetic(Count, Value.AsUnsigned()).AsSigned(), $"ShiftRightArithmetic({Count}, {Number})");
     }
 
     private static void AssertComparison(BigInteger Left, BigInteger Right)

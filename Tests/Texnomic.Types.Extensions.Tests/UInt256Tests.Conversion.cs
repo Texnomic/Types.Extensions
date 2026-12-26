@@ -669,4 +669,52 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(SignBit - 1, Word(SignBit - 1).ToSignedBigInteger());
     }
+
+    [Fact(DisplayName = "Without A Provider, Decimal Formatting And Parsing Use The Invariant Culture Whatever The Current Culture Is.")]
+    public void InvariantWithoutProvider()
+    {
+        // Arrange: a culture whose group separator and positive sign are not the invariant ones.
+        var Odd = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+
+        Odd.NumberFormat.NumberGroupSeparator = "_";
+
+        Odd.NumberFormat.PositiveSign = "p";
+
+        var Previous = CultureInfo.CurrentCulture;
+
+        var Value = new UInt256(1234567);
+
+        try
+        {
+            CultureInfo.CurrentCulture = Odd;
+
+            // Assert: no provider means invariant.
+            Assert.Equal("1,234,567", Value.ToString("N0", null));
+
+            Assert.Equal("1234567", Value.ToString("D", null));
+
+            Assert.Equal("1,234,567", $"{Value:N0}");
+
+            Assert.Equal(Value, UInt256.Parse("+1234567", null));
+
+            Assert.Equal(Value, UInt256.Parse("1,234,567", NumberStyles.Number, null));
+
+            Assert.True(UInt256.TryParse("+1234567", null, out var Parsed));
+
+            Assert.Equal(Value, Parsed);
+
+            Assert.False(UInt256.TryParse("p1234567", null, out _));
+
+            // Assert: an explicit provider is honoured.
+            Assert.Equal("1_234_567", Value.ToString("N0", Odd));
+
+            Assert.Equal(Value, UInt256.Parse("p1234567", Odd));
+
+            Assert.Equal(Value, UInt256.Parse("1_234_567", NumberStyles.Number, Odd));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = Previous;
+        }
+    }
 }

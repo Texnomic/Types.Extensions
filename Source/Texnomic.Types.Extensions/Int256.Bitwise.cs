@@ -25,7 +25,8 @@ public readonly partial struct Int256
 
     /// <summary>
     /// Shifts left. The count is masked to the range 0 to 255, as on every fixed-width .NET
-    /// integer; use <see cref="ShiftLeft"/> for a count that saturates.
+    /// integer. For the EVM <c>SHL</c>, whose count saturates, shift the unsigned reading:
+    /// <c>UInt256.ShiftLeft(Count, Value.AsUnsigned()).AsSigned()</c>.
     /// </summary>
     /// <param name="Value">The value to shift.</param>
     /// <param name="ShiftAmount">The number of bits; only its low 8 bits are used.</param>
@@ -33,7 +34,8 @@ public readonly partial struct Int256
 
     /// <summary>
     /// Shifts right, filling with the sign bit (arithmetic shift). The count is masked to the
-    /// range 0 to 255; use <see cref="ShiftRight"/> for a count that saturates.
+    /// range 0 to 255. For the EVM <c>SAR</c>, whose count saturates, shift the unsigned
+    /// reading: <c>UInt256.ShiftRightArithmetic(Count, Value.AsUnsigned()).AsSigned()</c>.
     /// </summary>
     /// <param name="Value">The value to shift.</param>
     /// <param name="ShiftAmount">The number of bits; only its low 8 bits are used.</param>
@@ -46,25 +48,6 @@ public readonly partial struct Int256
     /// <param name="Value">The value to shift.</param>
     /// <param name="ShiftAmount">The number of bits; only its low 8 bits are used.</param>
     public static Int256 operator >>>(Int256 Value, int ShiftAmount) => new(Value.Bits >>> ShiftAmount);
-
-    /// <summary>
-    /// EVM <c>SHL</c>: shifts left; a count of 256 or more gives zero. The count comes first,
-    /// in the order the opcode pops its operands.
-    /// </summary>
-    /// <param name="Shift">The number of bits.</param>
-    /// <param name="Value">The value to shift.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
-    public static Int256 ShiftLeft(int Shift, Int256 Value) => new(UInt256.ShiftLeft(Shift, Value.Bits));
-
-    /// <summary>
-    /// EVM <c>SAR</c>: shifts right, filling with the sign bit; a count of 256 or more gives 0
-    /// for a value that is not negative and -1 for a negative one. The count comes first, in
-    /// the order the opcode pops its operands.
-    /// </summary>
-    /// <param name="Shift">The number of bits.</param>
-    /// <param name="Value">The value to shift.</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
-    public static Int256 ShiftRight(int Shift, Int256 Value) => new(UInt256.ShiftRightArithmetic(Shift, Value.Bits));
 
     // ───────────────────────────── Comparison ─────────────────────────────
 

@@ -67,13 +67,60 @@ public sealed partial class Int256Tests
         Assert.Equal(-(BigInteger.One << 127), Read(new Int256(Int128.MinValue)));
     }
 
-    [Fact(DisplayName = "Narrowing Casts Truncate When Unchecked And Throw Outside The Target Range When Checked.")]
+    [Fact(DisplayName = "Every Explicit Cast To A Built-In Type Gives What BigInteger Gives, Or Throws As It Does, In Either Context.")]
     public void NarrowingCasts()
     {
         // Arrange
         var Random = new Random(3101);
 
-        List<BigInteger> Numbers = [.. Edges, int.MinValue, int.MaxValue, long.MinValue, long.MaxValue, (BigInteger)int.MaxValue + 1, (BigInteger)int.MinValue - 1, (BigInteger)long.MaxValue + 1, (BigInteger)long.MinValue - 1];
+        List<BigInteger> Numbers = [.. Edges];
+
+        foreach (var Boundary in (BigInteger[])[sbyte.MinValue, sbyte.MaxValue, byte.MaxValue, short.MinValue, short.MaxValue, ushort.MaxValue, int.MinValue, int.MaxValue, uint.MaxValue, long.MinValue, long.MaxValue, ulong.MaxValue, Int128.MinValue, Int128.MaxValue, UInt128.MaxValue, (BigInteger)decimal.MaxValue, (BigInteger)decimal.MinValue])
+            Numbers.AddRange([Boundary - 1, Boundary, Boundary + 1]);
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+            Numbers.Add(NextOperand(Random));
+
+        foreach (var Number in Numbers)
+        {
+            var Value = Make(Number);
+
+            // Assert: BigInteger's explicit conversions always check the value; so must these.
+            AssertCast(Number, () => (sbyte)Number, () => unchecked((sbyte)Value), () => checked((sbyte)Value));
+
+            AssertCast(Number, () => (byte)Number, () => unchecked((byte)Value), () => checked((byte)Value));
+
+            AssertCast(Number, () => (short)Number, () => unchecked((short)Value), () => checked((short)Value));
+
+            AssertCast(Number, () => (ushort)Number, () => unchecked((ushort)Value), () => checked((ushort)Value));
+
+            AssertCast(Number, () => (int)Number, () => unchecked((int)Value), () => checked((int)Value));
+
+            AssertCast(Number, () => (uint)Number, () => unchecked((uint)Value), () => checked((uint)Value));
+
+            AssertCast(Number, () => (long)Number, () => unchecked((long)Value), () => checked((long)Value));
+
+            AssertCast(Number, () => (ulong)Number, () => unchecked((ulong)Value), () => checked((ulong)Value));
+
+            AssertCast(Number, () => (Int128)Number, () => unchecked((Int128)Value), () => checked((Int128)Value));
+
+            AssertCast(Number, () => (UInt128)Number, () => unchecked((UInt128)Value), () => checked((UInt128)Value));
+
+            AssertCast(Number, () => (decimal)Number, () => unchecked((decimal)Value), () => checked((decimal)Value));
+
+            AssertCast(Number, () => (double)Number, () => unchecked((double)Value), () => checked((double)Value));
+
+            AssertCast(Number, () => (float)Number, () => unchecked((float)Value), () => checked((float)Value));
+        }
+    }
+
+    [Fact(DisplayName = "ToInt32, ToInt64 And ToInt128 Keep The Low Bits And Never Throw.")]
+    public void TruncatingMembers()
+    {
+        // Arrange
+        var Random = new Random(3102);
+
+        List<BigInteger> Numbers = [.. Edges];
 
         for (var Iteration = 0; Iteration < Iterations; Iteration++)
             Numbers.Add(NextOperand(Random));
@@ -86,32 +133,23 @@ public sealed partial class Int256Tests
                 ? Number + Modulus
                 : Number;
 
-            // Assert: unchecked keeps the low bits.
+            // Act
             var Low32 = unchecked((int)(uint)(Unsigned & uint.MaxValue));
 
             var Low64 = unchecked((long)(ulong)(Unsigned & ulong.MaxValue));
 
             var Low128 = unchecked((Int128)(UInt128)(Unsigned & (BigInteger)UInt128.MaxValue));
 
-            if (unchecked((int)Value) != Low32 || Value.ToInt32() != Low32)
-                Assert.Fail($"(int){Number} did not keep the low 32 bits.");
+            // Assert
+            if (Value.ToInt32() != Low32 || Value.ToInt64() != Low64 || Value.ToInt128() != Low128)
+                Assert.Fail($"The truncating members did not keep the low bits of {Number}.");
 
-            if (unchecked((long)Value) != Low64 || Value.ToInt64() != Low64)
-                Assert.Fail($"(long){Number} did not keep the low 64 bits.");
-
-            if (unchecked((Int128)Value) != Low128 || Value.ToInt128() != Low128)
-                Assert.Fail($"(Int128){Number} did not keep the low 128 bits.");
-
-            // Assert: checked gives the value or throws.
-            AssertChecked(Number, int.MinValue, int.MaxValue, () => checked((int)Value));
-
-            AssertChecked(Number, long.MinValue, long.MaxValue, () => checked((long)Value));
-
-            AssertChecked(Number, Int128.MinValue, Int128.MaxValue, () => (BigInteger)checked((Int128)Value));
+            if (int.CreateTruncating(Value) != Low32 || long.CreateTruncating(Value) != Low64)
+                Assert.Fail($"CreateTruncating did not keep the low bits of {Number}.");
         }
     }
 
-    [Fact(DisplayName = "A Cast Between The Signed And Unsigned Word Keeps The Bits When Unchecked And Checks The Value When Checked.")]
+    [Fact(DisplayName = "A Cast Between The Signed And Unsigned Word Checks The Value In Either Context; AsSigned And AsUnsigned Keep The Bits.")]
     public void SignedUnsignedCasts()
     {
         foreach (var Number in Edges)
@@ -125,27 +163,31 @@ public sealed partial class Int256Tests
 
             var Word = UInt256.FromBigInteger(Unsigned);
 
-            // Assert: the same bits either way.
-            Assert.Equal(Word, unchecked((UInt256)Value));
-
+            // Assert: the same bits through the named members, in any context.
             Assert.Equal(Word, Value.AsUnsigned());
-
-            Assert.Equal(Value, unchecked((Int256)Word));
 
             Assert.Equal(Value, Word.AsSigned());
 
             Assert.Equal(Value.ToBytes(), Word.ToBytes());
 
-            // Assert: by value when checked.
+            // Assert: by value through the casts, in any context.
             if (Number.Sign < 0)
             {
+                Assert.Throws<OverflowException>(() => unchecked((UInt256)Value));
+
                 Assert.Throws<OverflowException>(() => checked((UInt256)Value));
+
+                Assert.Throws<OverflowException>(() => unchecked((Int256)Word));
 
                 Assert.Throws<OverflowException>(() => checked((Int256)Word));
             }
             else
             {
+                Assert.Equal(Word, unchecked((UInt256)Value));
+
                 Assert.Equal(Word, checked((UInt256)Value));
+
+                Assert.Equal(Value, unchecked((Int256)Word));
 
                 Assert.Equal(Value, checked((Int256)Word));
             }
@@ -395,7 +437,7 @@ public sealed partial class Int256Tests
             if (Text != Expected || Parsed != Value || TryParsed is false || Tried != Value)
                 Assert.Fail($"{Number} printed as {Text} and did not round-trip.");
 
-            if (Value.ToString("D", CultureInfo.InvariantCulture) != Expected || Value.ToString(null, CultureInfo.InvariantCulture) != Expected || $"{Value}" != Number.ToString(CultureInfo.CurrentCulture))
+            if (Value.ToString("D", CultureInfo.InvariantCulture) != Expected || Value.ToString(null, CultureInfo.InvariantCulture) != Expected || $"{Value}" != Expected)
                 Assert.Fail($"{Number} did not format as decimal through the format overloads.");
         }
     }
@@ -586,7 +628,7 @@ public sealed partial class Int256Tests
 
         var Mixed = Signed + (Int256)Unsigned;
 
-        var Back = (UInt256)Signed + Unsigned;
+        var Back = Signed.AsUnsigned() + Unsigned;
 
         BigInteger Sum = Signed;
 
@@ -609,27 +651,124 @@ public sealed partial class Int256Tests
 
         Assert.Equal((short)-1, (short)Int256.NegativeOne);
 
-        Assert.Equal(uint.MaxValue, unchecked((uint)Int256.NegativeOne));
+        Assert.Equal(7u, (uint)(Int256)7);
+
+        Assert.Equal(7.0, (double)(Int256)7);
+
+        Assert.Equal(7m, (decimal)(Int256)7);
+
+        Assert.Equal('A', (char)(Int256)65);
+
+        Assert.Equal((nint)7, (nint)(Int256)7);
     }
 
-    private static void AssertChecked(BigInteger Number, BigInteger Lowest, BigInteger Highest, Func<BigInteger> Narrow)
+    [Fact(DisplayName = "Without A Provider, Formatting And Parsing Use The Invariant Culture Whatever The Current Culture Is.")]
+    public void InvariantWithoutProvider()
     {
-        if (Number >= Lowest && Number <= Highest)
+        // Arrange: a culture whose negative sign is not the ASCII minus.
+        var Tilde = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+
+        Tilde.NumberFormat.NegativeSign = "~";
+
+        Tilde.NumberFormat.NumberGroupSeparator = "_";
+
+        var Previous = CultureInfo.CurrentCulture;
+
+        Int256 Value = -1234567;
+
+        try
         {
-            if (Narrow() != Number)
-                Assert.Fail($"The checked narrowing of {Number} changed its value.");
+            CultureInfo.CurrentCulture = Tilde;
+
+            Span<char> Buffer = stackalloc char[16];
+
+            // Act
+            var Formatted = Value.TryFormat(Buffer, out var CharsWritten, default, null);
+
+            // Assert: no provider means invariant, on every path.
+            Assert.Equal("-1234567", Value.ToString());
+
+            Assert.Equal("-1234567", Value.ToString(null, null));
+
+            Assert.Equal("-1234567", Value.ToString("D", null));
+
+            Assert.Equal("-1,234,567", Value.ToString("N0", null));
+
+            Assert.Equal("-1234567", $"{Value}");
+
+            Assert.Equal("-1234567", string.Format(null, "{0}", Value));
+
+            Assert.True(Formatted);
+
+            Assert.Equal("-1234567", Buffer[..CharsWritten].ToString());
+
+            Assert.Equal(Value, Int256.Parse("-1234567", null));
+
+            Assert.Equal(Value, Int256.Parse("-1234567".AsSpan(), null));
+
+            Assert.Equal(Value, Int256.Parse("-1234567", NumberStyles.Integer, null));
+
+            Assert.True(Int256.TryParse("-1234567", null, out var Parsed));
+
+            Assert.Equal(Value, Parsed);
+
+            Assert.False(Int256.TryParse("~1234567", null, out _));
+
+            Assert.Throws<FormatException>(() => Int256.Parse("~1234567", null));
+
+            // Assert: an explicit provider is honoured.
+            Assert.Equal("~1234567", Value.ToString(null, Tilde));
+
+            Assert.Equal("~1_234_567", Value.ToString("N0", Tilde));
+
+            Assert.Equal("~1234567", string.Format(Tilde, "{0}", Value));
+
+            Assert.Equal(Value, Int256.Parse("~1234567", Tilde));
+
+            Assert.True(Int256.TryParse("~1234567", Tilde, out var WithProvider));
+
+            Assert.Equal(Value, WithProvider);
+
+            Assert.False(Int256.TryParse("-1234567", Tilde, out _));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = Previous;
+        }
+    }
+
+    /// <summary>
+    /// The cast must give the same value as BigInteger's, or throw OverflowException where
+    /// BigInteger's does, and it must do so in a checked and in an unchecked context alike.
+    /// </summary>
+    private static void AssertCast<TTarget>(BigInteger Number, Func<TTarget> Oracle, Func<TTarget> Unchecked, Func<TTarget> Checked)
+        where TTarget : IEquatable<TTarget>
+    {
+        TTarget Expected;
+
+        try
+        {
+            Expected = Oracle();
+        }
+        catch (OverflowException)
+        {
+            foreach (var Cast in (Func<TTarget>[])[Unchecked, Checked])
+            {
+                try
+                {
+                    var Result = Cast();
+
+                    Assert.Fail($"({typeof(TTarget).Name}){Number} gave {Result} and did not throw.");
+                }
+                catch (OverflowException)
+                {
+                }
+            }
 
             return;
         }
 
-        try
-        {
-            var Result = Narrow();
-
-            Assert.Fail($"The checked narrowing of {Number} gave {Result} and did not throw.");
-        }
-        catch (OverflowException)
-        {
-        }
+        if (Unchecked().Equals(Expected) is false || Checked().Equals(Expected) is false)
+            Assert.Fail($"({typeof(TTarget).Name}){Number} did not give {Expected}.");
     }
 }
