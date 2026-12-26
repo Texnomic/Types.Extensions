@@ -136,6 +136,12 @@ public class UInt256Benchmarks
     [Benchmark, BenchmarkCategory("AddMod")]
     public UInt256 UInt256AddMod() => UInt256.AddMod(Left, Right, Prime);
 
+    [Benchmark(Baseline = true), BenchmarkCategory("MulDiv")]
+    public BigInteger BigIntegerMulDiv() => LeftNumber * DivisorNumber / WideDivisorNumber;
+
+    [Benchmark, BenchmarkCategory("MulDiv")]
+    public UInt256 UInt256MulDiv() => UInt256.MulDiv(Left, Divisor, WideDivisor);
+
     [Benchmark(Baseline = true), BenchmarkCategory("MulMod")]
     public BigInteger BigIntegerMulMod() => LeftNumber * RightNumber % PrimeNumber;
 
