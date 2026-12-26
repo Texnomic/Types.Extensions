@@ -288,6 +288,42 @@ public sealed partial class UInt256Tests
         }
     }
 
+    [Fact(DisplayName = "Add, Subtract, Multiply And Compare Match BigInteger For Every Combination Of Boundary Limbs.")]
+    public void LimbMatrixArithmetic()
+    {
+        // Arrange: the same 256 boundary-limb values, so every carry and borrow chain between
+        // limbs is exercised in both directions: 65,536 pairs.
+        var Values = BoundaryLimbValues();
+
+        foreach (var (Left, LeftNumber) in Values)
+        {
+            foreach (var (Right, RightNumber) in Values)
+            {
+                // Act
+                var Sum = UInt256.Add(Left, Right);
+
+                var Difference = UInt256.Subtract(Left, Right);
+
+                var Product = UInt256.Multiply(Left, Right);
+
+                var Order = Math.Sign(Left.CompareTo(Right));
+
+                // Assert
+                if (Sum.ToBigInteger() != Wrap(LeftNumber + RightNumber))
+                    Assert.Fail($"Add({Left}, {Right}) gave {Sum}.");
+
+                if (Difference.ToBigInteger() != Wrap(LeftNumber - RightNumber))
+                    Assert.Fail($"Subtract({Left}, {Right}) gave {Difference}.");
+
+                if (Product.ToBigInteger() != Wrap(LeftNumber * RightNumber))
+                    Assert.Fail($"Multiply({Left}, {Right}) gave {Product}.");
+
+                if (Order != LeftNumber.CompareTo(RightNumber))
+                    Assert.Fail($"CompareTo({Left}, {Right}) gave {Order}.");
+            }
+        }
+    }
+
     [Fact(DisplayName = "AddMod And MulMod Match BigInteger Across Boundary Limbs.")]
     public void LimbMatrixModular()
     {
