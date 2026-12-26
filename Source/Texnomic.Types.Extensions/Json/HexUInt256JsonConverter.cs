@@ -33,16 +33,7 @@ public sealed class HexUInt256JsonConverter : JsonConverter<UInt256>
 {
     /// <inheritdoc />
     public override UInt256 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
-    {
-        try
-        {
-            return reader.GetHexUInt256();
-        }
-        catch (Exception Error) when (Error is FormatException or ArgumentException or InvalidOperationException)
-        {
-            throw new JsonException($"The JSON Value Is Not A {nameof(UInt256)} Quantity: {Error.Message}", Error);
-        }
-    }
+        => reader.GetHexUInt256();
 
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, UInt256 value, JsonSerializerOptions options)

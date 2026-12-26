@@ -26,59 +26,30 @@ public static class Utf8JsonReaderExtensions
         /// done to a pooled string. JSON escape sequences are decoded first. The prefix is
         /// required and may be <c>0x</c> or <c>0X</c>; a bare prefix is zero.
         /// </remarks>
-        /// <exception cref="InvalidOperationException">The token is not a string or a property name.</exception>
-        /// <exception cref="FormatException">The prefix is missing, or a character after it is not a hexadecimal digit.</exception>
-        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
+        /// <exception cref="JsonException">
+        /// The token is not a string or a property name, the prefix is missing, a character
+        /// after it is not a hexadecimal digit, or there are more than 64 digits. The inner
+        /// exception says which.
+        /// </exception>
         public UInt256 GetHexUInt256()
         {
-            if (Reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
-                throw new InvalidOperationException($"A {nameof(UInt256)} Is Read From A String Token, Not From {Reader.TokenType}.");
-
-            // The prefix and 64 digits; an escaped character takes at most six bytes ("\u0030").
-            const int Longest = (UInt256.Size * 2) + 2;
-
-            const int LongestEscaped = Longest * 6;
-
-            Span<byte> Buffer = stackalloc byte[LongestEscaped];
-
-            var RawLength = Reader.HasValueSequence
-                ? Reader.ValueSequence.Length
-                : Reader.ValueSpan.Length;
-
-            var Limit = Reader.ValueIsEscaped
-                ? LongestEscaped
-                : Longest;
-
-            if (RawLength > Limit)
-                throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits.");
-
-            // CopyString unescapes, and handles a value split across buffer segments.
-            var Length = Reader.CopyString(Buffer);
-
-            if (Length > Longest)
-                throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits.");
-
-            var Text = Buffer[..Length];
-
-            if (Text.Length < 2 || Text[0] is not (byte)'0' || Text[1] is not ((byte)'x' or (byte)'X'))
-                throw new FormatException("The Value Does Not Start With The 0x Prefix.");
-
-            Span<char> Digits = stackalloc char[UInt256.Size * 2];
-
-            var Count = Text.Length - 2;
-
-            for (var Index = 0; Index < Count; Index++)
-                Digits[Index] = (char)Text[Index + 2];
-
-            return StringReadOnlySpanExtensions.ParseHexDigits(Digits[..Count]);
+            try
+            {
+                return ReadHexUInt256(Reader);
+            }
+            catch (Exception Error) when (Error is FormatException or ArgumentException or InvalidOperationException)
+            {
+                throw new JsonException($"The JSON Value Is Not A {nameof(UInt256)} Quantity: {Error.Message}", Error);
+            }
         }
 
         /// <summary>
-        /// Reads the current token as a signed 256-bit word in two's complement: the sign is bit
-        /// 255, and fewer than 64 digits are zero-extended.
+        /// Reads the current token, a <c>0x</c>-prefixed hex string or property name, as a signed
+        /// 256-bit word in two's complement: the sign is bit 255, and fewer than 64 digits are
+        /// zero-extended. It accepts exactly what <c>GetHexUInt256</c> accepts.
         /// </summary>
-        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        public BigInteger GetHexInt256() => Reader.GetHexBytes().ToInt256();
+        /// <exception cref="JsonException">The token is not a string or a property name, or the value is not a prefixed hexadecimal word of up to 64 digits.</exception>
+        public BigInteger GetHexInt256() => Reader.GetHexUInt256().ToSignedBigInteger();
 
         /// <summary>Reads the current token as an unsigned 64-bit integer.</summary>
         public ulong GetHexUInt64() => Reader.GetHexBytes().ToUInt64();
@@ -102,5 +73,53 @@ public static class Utf8JsonReaderExtensions
         /// <see cref="StringPool.Shared"/> so that repeated values share a single allocation.
         /// </summary>
         public string GetStringOptimized() => StringPool.Shared.GetOrAdd(Reader.ValueSpan, Encoding.UTF8);
+    }
+
+    /// <summary>
+    /// Parses the current string or property-name token as a <c>0x</c>-prefixed word, throwing
+    /// the specific exception for each way it can be malformed.
+    /// </summary>
+    private static UInt256 ReadHexUInt256(Utf8JsonReader Reader)
+    {
+        if (Reader.TokenType is not (JsonTokenType.String or JsonTokenType.PropertyName))
+            throw new InvalidOperationException($"A {nameof(UInt256)} Is Read From A String Token, Not From {Reader.TokenType}.");
+
+        // The prefix and 64 digits; an escaped character takes at most six bytes ("\u0030").
+        const int Longest = (UInt256.Size * 2) + 2;
+
+        const int LongestEscaped = Longest * 6;
+
+        Span<byte> Buffer = stackalloc byte[LongestEscaped];
+
+        var RawLength = Reader.HasValueSequence
+            ? Reader.ValueSequence.Length
+            : Reader.ValueSpan.Length;
+
+        var Limit = Reader.ValueIsEscaped
+            ? LongestEscaped
+            : Longest;
+
+        if (RawLength > Limit)
+            throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits.");
+
+        // CopyString unescapes, and handles a value split across buffer segments.
+        var Length = Reader.CopyString(Buffer);
+
+        if (Length > Longest)
+            throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits.");
+
+        var Text = Buffer[..Length];
+
+        if (Text.Length < 2 || Text[0] is not (byte)'0' || Text[1] is not ((byte)'x' or (byte)'X'))
+            throw new FormatException("The Value Does Not Start With The 0x Prefix.");
+
+        Span<char> Digits = stackalloc char[UInt256.Size * 2];
+
+        var Count = Text.Length - 2;
+
+        for (var Index = 0; Index < Count; Index++)
+            Digits[Index] = (char)Text[Index + 2];
+
+        return StringReadOnlySpanExtensions.ParseHexDigits(Digits[..Count]);
     }
 }

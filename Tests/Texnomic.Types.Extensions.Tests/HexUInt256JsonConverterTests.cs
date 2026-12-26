@@ -101,6 +101,26 @@ public sealed class HexUInt256JsonConverterTests
         Assert.IsType<FormatException>(Error.InnerException);
     }
 
+    [Theory(DisplayName = "The BigInteger And Byte Array Converters Report A Malformed String As A JsonException.")]
+    [InlineData("\"0xzz\"", typeof(FormatException))]
+    [InlineData("\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("\"0\"", typeof(IndexOutOfRangeException))]
+    public void OtherConvertersRejectMalformed(string Json, Type Cause)
+    {
+        // Arrange
+        var ByteOptions = new JsonSerializerOptions { Converters = { new HexByteArrayJsonConverter() } };
+
+        // Act
+        var FromBigInteger = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<BigInteger>(Json, Options));
+
+        var FromBytes = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<byte[]>(Json, ByteOptions));
+
+        // Assert
+        Assert.IsType(Cause, FromBigInteger.InnerException);
+
+        Assert.IsType(Cause, FromBytes.InnerException);
+    }
+
     [Fact(DisplayName = "The BigInteger Converter Writes The Same Text For The Same Value.")]
     public void MatchesBigIntegerConverter()
     {
