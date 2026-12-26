@@ -66,7 +66,11 @@ Operators and named methods differ on purpose in four places:
 
 The named methods take their arguments in EVM stack order, top first: `ShiftLeft(Shift, Value)`, `SignExtend(ByteIndex, Value)`. The shift count and byte index are `int`, so a call with its arguments swapped does not compile. A count popped from the stack as a word goes through `ToInt32Saturating()`, which keeps a huge count huge: `UInt256.ShiftLeft(Popped.ToInt32Saturating(), Value)`.
 
-The `ToUInt256`, `ToUInt256Array`, `HexToUInt256` and `GetHexUInt256` extension methods return `UInt256`; the signed ones (`ToInt256`, `HexToInt256`, `GetHexInt256`) return `BigInteger`. `UInt256.MulDiv` and `MulDivRoundingUp` give `Left * Right / Denominator` on the full 512-bit product, and `HexUInt256JsonConverter` reads and writes JSON-RPC quantities. See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) and [docs/decisions/0002-uint256-helpers.md](docs/decisions/0002-uint256-helpers.md) for the design records.
+The `ToUInt256`, `ToUInt256Array`, `HexToUInt256` and `GetHexUInt256` extension methods return `UInt256`; the signed ones (`ToInt256`, `HexToInt256`, `GetHexInt256`) return a `BigInteger` read as 256-bit two's complement. `UInt256.MulDiv` and `MulDivRoundingUp` give `Left * Right / Denominator` on the full 512-bit product, and `HexUInt256JsonConverter` reads and writes JSON-RPC quantities.
+
+**Porting from `BigInteger`.** Arithmetic on a `UInt256` wraps at 2^256. `(A + B) % C` and `(A * B) % C` therefore take the remainder of a wrapped value and are silently wrong where the sum or product overflows; write `UInt256.AddMod(A, B, C)` and `UInt256.MulMod(A, B, C)`. For narrowing, pick by what "too large" means: `ToInt32Saturating()` for a shift count or byte index, where a huge value has a defined result; `TryToInt32(out ...)` for a memory offset, a length or a jump destination, where it is an error. `IsSignBitSet` and `ToSignedBigInteger()` show a word as the signed opcodes see it.
+
+See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) and [docs/decisions/0002-uint256-helpers.md](docs/decisions/0002-uint256-helpers.md) for the design records.
 
 ### Fixed-width hex (preserves leading zeros)
 
