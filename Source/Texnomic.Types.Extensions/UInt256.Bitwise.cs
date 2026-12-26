@@ -95,7 +95,8 @@ public readonly partial struct UInt256
     }
 
     /// <summary>
-    /// EVM <c>BYTE</c> with a 256-bit index, as the opcode takes it from the stack.
+    /// EVM <c>BYTE</c> with a 256-bit index, as the opcode takes it from the stack. This is the
+    /// same as <c>GetByte(Index.ToInt32Saturating())</c>.
     /// </summary>
     /// <param name="Index">The byte position counted from the most significant end.</param>
     public byte GetByte(UInt256 Index)
@@ -105,57 +106,66 @@ public readonly partial struct UInt256
 
     // ───────────────────────────── EVM shifts ─────────────────────────────
     //
-    // One signature each: two words in EVM stack order, the shift count first (SHL, SHR and SAR
-    // pop the shift, then the value), as SignExtend takes its byte index first. Code that has
-    // an int count uses the <<, >> and >>> operators.
-    //
-    // Known hazard: both parameters are UInt256 and integers convert to UInt256 implicitly, so
-    // a swapped call such as ShiftLeft(Value, 8) compiles and shifts 8 by Value. Tests pin this;
-    // docs/decisions/0001-uint256.md lists the ways out.
+    // One signature each: the shift count first, as it is on the EVM stack (SHL, SHR and SAR
+    // pop the shift, then the value), and typed as an int. The two parameters have different
+    // types and a word does not convert to an int implicitly, so a call with its arguments
+    // swapped does not compile. A count popped from the stack as a word is passed through
+    // ToInt32Saturating, which keeps a huge count huge.
 
     /// <summary>
     /// EVM <c>SHL</c>: shifts <paramref name="Value"/> left by <paramref name="Shift"/> bits.
     /// A shift of 256 or more gives zero.
     /// </summary>
-    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
+    /// <param name="Shift">The number of bits. Pass a word popped from the stack through <see cref="ToInt32Saturating"/>.</param>
     /// <param name="Value">The value to shift.</param>
-    public static UInt256 ShiftLeft(UInt256 Shift, UInt256 Value)
-        => Shift.FitsUInt64 && Shift.Limb0 < BitCount
-            ? ShiftLeftCore(Value, (int)Shift.Limb0)
-            : Zero;
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
+    public static UInt256 ShiftLeft(int Shift, UInt256 Value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
+
+        return Shift >= BitCount
+            ? Zero
+            : ShiftLeftCore(Value, Shift);
+    }
 
     /// <summary>
     /// EVM <c>SHR</c>: shifts <paramref name="Value"/> right by <paramref name="Shift"/> bits,
     /// filling with zeros. A shift of 256 or more gives zero.
     /// </summary>
-    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
+    /// <param name="Shift">The number of bits. Pass a word popped from the stack through <see cref="ToInt32Saturating"/>.</param>
     /// <param name="Value">The value to shift.</param>
-    public static UInt256 ShiftRight(UInt256 Shift, UInt256 Value)
-        => Shift.FitsUInt64 && Shift.Limb0 < BitCount
-            ? ShiftRightCore(Value, (int)Shift.Limb0)
-            : Zero;
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
+    public static UInt256 ShiftRight(int Shift, UInt256 Value)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
+
+        return Shift >= BitCount
+            ? Zero
+            : ShiftRightCore(Value, Shift);
+    }
 
     /// <summary>
     /// EVM <c>SAR</c>: shifts <paramref name="Value"/> right by <paramref name="Shift"/> bits,
     /// filling with copies of the sign bit (bit 255). A shift of 256 or more gives zero for a
     /// non-negative value and all ones for a negative one.
     /// </summary>
-    /// <param name="Shift">The number of bits, the top of the EVM stack.</param>
+    /// <param name="Shift">The number of bits. Pass a word popped from the stack through <see cref="ToInt32Saturating"/>.</param>
     /// <param name="Value">The value to shift, read as two's complement.</param>
-    public static UInt256 ShiftRightArithmetic(UInt256 Shift, UInt256 Value)
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="Shift"/> is negative.</exception>
+    public static UInt256 ShiftRightArithmetic(int Shift, UInt256 Value)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(Shift);
+
         if (Value.IsSignBitSet is false)
             return ShiftRight(Shift, Value);
 
-        if (Shift.FitsUInt64 is false || Shift.Limb0 >= BitCount)
+        if (Shift >= BitCount)
             return MaxValue;
 
-        var Bits = (int)Shift.Limb0;
-
-        if (Bits is 0)
+        if (Shift is 0)
             return Value;
 
-        return ShiftRightCore(Value, Bits) | ShiftLeftCore(MaxValue, BitCount - Bits);
+        return ShiftRightCore(Value, Shift) | ShiftLeftCore(MaxValue, BitCount - Shift);
     }
 
     /// <summary>Shifts left by 0 to 255 bits.</summary>

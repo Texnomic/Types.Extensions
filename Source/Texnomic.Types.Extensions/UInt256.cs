@@ -238,6 +238,24 @@ public readonly partial struct UInt256
     /// <summary>Returns the low 128 bits, discarding the rest.</summary>
     public UInt128 ToUInt128() => Lower;
 
+    /// <summary>
+    /// Converts to an <see cref="int"/>, giving <see cref="int.MaxValue"/> for every value that
+    /// does not fit. The result is never negative and never smaller than the value it stands for.
+    /// </summary>
+    /// <remarks>
+    /// This is the way to pass a count or index that was popped from the EVM stack as a word to
+    /// <see cref="ShiftLeft"/>, <see cref="ShiftRight"/>, <see cref="ShiftRightArithmetic"/>,
+    /// <see cref="SignExtend"/> or <see cref="GetByte(int)"/>. Those methods treat any count of
+    /// 256 or more, or any index of 31 or 32 or more, the same way, so a saturated count gives
+    /// the result the EVM defines for the original word. Do not use the narrowing casts or
+    /// <see cref="ToUInt64"/> for this: they keep only the low bits, which turns a huge count
+    /// such as 2^64 + 1 into a shift by one.
+    /// </remarks>
+    public int ToInt32Saturating()
+        => FitsUInt64 && Limb0 <= int.MaxValue
+            ? (int)Limb0
+            : int.MaxValue;
+
     /// <summary>Converts to a <see cref="BigInteger"/>. Never loses information.</summary>
     public BigInteger ToBigInteger()
     {

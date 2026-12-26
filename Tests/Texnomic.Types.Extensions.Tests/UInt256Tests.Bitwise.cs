@@ -53,7 +53,7 @@ public sealed partial class UInt256Tests
         var Expected = Wrap(Number(Value) << Shift);
 
         // Act
-        var Shifted = UInt256.ShiftLeft(new UInt256((ulong)Shift), Word(Value));
+        var Shifted = UInt256.ShiftLeft(Shift, Word(Value));
 
         // Assert
         Assert.Equal(Expected, Shifted.ToBigInteger());
@@ -67,7 +67,7 @@ public sealed partial class UInt256Tests
         var Expected = Number(Value) >> Shift;
 
         // Act
-        var Shifted = UInt256.ShiftRight(new UInt256((ulong)Shift), Word(Value));
+        var Shifted = UInt256.ShiftRight(Shift, Word(Value));
 
         // Assert
         Assert.Equal(Expected, Shifted.ToBigInteger());
@@ -82,7 +82,7 @@ public sealed partial class UInt256Tests
         var Expected = Wrap(Signed(Number(Value)) >> Shift);
 
         // Act
-        var Shifted = UInt256.ShiftRightArithmetic(new UInt256((ulong)Shift), Word(Value));
+        var Shifted = UInt256.ShiftRightArithmetic(Shift, Word(Value));
 
         // Assert
         Assert.Equal(Expected, Shifted.ToBigInteger());
@@ -91,21 +91,12 @@ public sealed partial class UInt256Tests
     [Fact(DisplayName = "Named Shifts Take The Shift Count First, In EVM Stack Order.")]
     public void ShiftArgumentOrder()
     {
-        // Arrange: 1 shifted left by 4 is 16, while 4 shifted left by 1 is 8, so a swapped
-        // pair of words gives a different answer.
-        var Four = new UInt256(4);
-
+        // Arrange: 1 shifted left by 4 is 16, while 4 shifted left by 1 would be 8.
         var Sixteen = new UInt256(16);
 
         var MinusSixteen = Negative(16);
 
         // Assert
-        Assert.Equal(Sixteen, UInt256.ShiftLeft(Four, UInt256.One));
-
-        Assert.Equal(UInt256.One, UInt256.ShiftRight(Four, Sixteen));
-
-        Assert.Equal(Negative(1), UInt256.ShiftRightArithmetic(Four, MinusSixteen));
-
         Assert.Equal(Sixteen, UInt256.ShiftLeft(4, UInt256.One));
 
         Assert.Equal(UInt256.One, UInt256.ShiftRight(4, Sixteen));
@@ -113,13 +104,15 @@ public sealed partial class UInt256Tests
         Assert.Equal(Negative(1), UInt256.ShiftRightArithmetic(4, MinusSixteen));
     }
 
-    [Theory(DisplayName = "Each Named Shift Has One Signature: Two Words, Shift First.")]
+    [Theory(DisplayName = "Each Named Shift Has One Signature: An Int Count, Then The Word.")]
     [InlineData(nameof(UInt256.ShiftLeft))]
     [InlineData(nameof(UInt256.ShiftRight))]
     [InlineData(nameof(UInt256.ShiftRightArithmetic))]
     public void ShiftSingleSignature(string Name)
     {
-        // Arrange: the public surface is pinned so that a change to it is a deliberate one.
+        // Arrange: with an int count and a word value there is no implicit conversion that
+        // lets a swapped call compile (UInt256.ShiftLeft(Value, 8) is error CS1503). A second
+        // overload, or a word-typed count, would bring that hazard back, so the shape is pinned.
         var Methods = typeof(UInt256).GetMethods().Where(Method => Method.Name == Name).ToArray();
 
         // Act
@@ -128,55 +121,75 @@ public sealed partial class UInt256Tests
         // Assert
         Assert.Equal(["Shift", "Value"], Parameters.Select(Parameter => Parameter.Name));
 
-        Assert.All(Parameters, Parameter => Assert.Equal(typeof(UInt256), Parameter.ParameterType));
+        Assert.Equal([typeof(int), typeof(UInt256)], Parameters.Select(Parameter => Parameter.ParameterType));
     }
 
-    [Fact(DisplayName = "Known Hazard: A Swapped Shift Call With A Literal Count Compiles And Gives A Wrong Word.")]
-    public void ShiftSwappedLiteralHazard()
+    [Theory(DisplayName = "A Stack Word Passed Through ToInt32Saturating Shifts As The EVM Defines.")]
+    [InlineData("0", 0)]
+    [InlineData("ff", 255)]
+    [InlineData("100", 256)]
+    [InlineData("7fffffff", int.MaxValue)]
+    [InlineData("80000000", int.MaxValue)]
+    [InlineData("10000000000000000", int.MaxValue)]
+    [InlineData("10000000000000001", int.MaxValue)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", int.MaxValue)]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", int.MaxValue)]
+    public void ShiftStackWordCount(string Count, int ExpectedCount)
     {
-        // Arrange: this pins a known hazard, not a feature. Both parameters are UInt256 and
-        // integer values convert to UInt256 implicitly, so (Value, 8) compiles and is read as
-        // (Shift: Value, Value: 8). Removing the int-count overloads did not remove this.
-        var Value = new UInt256(1);
+        // Arrange: a count as the opcode pops it, and a value with both end bits set.
+        var Popped = Word(Count);
 
-        var MinusOne = UInt256.MaxValue;
+        var Value = Word($"8{new string('0', 62)}1");
 
-        byte Count = 8;
+        var Bits = Number(Count);
+
+        var ExpectedLeft = Bits >= 256 ? BigInteger.Zero : Wrap(Value.ToBigInteger() << (int)Bits);
+
+        var ExpectedRight = Bits >= 256 ? BigInteger.Zero : Value.ToBigInteger() >> (int)Bits;
+
+        var ExpectedArithmetic = Bits >= 256 ? Modulus - 1 : Wrap(Signed(Value.ToBigInteger()) >> (int)Bits);
 
         // Act
-        var LeftIntended = UInt256.ShiftLeft(8, Value);
+        var Converted = Popped.ToInt32Saturating();
 
-        var LeftSwapped = UInt256.ShiftLeft(Value, 8);
+        var Left = UInt256.ShiftLeft(Converted, Value);
 
-        var LeftSwappedByte = UInt256.ShiftLeft(Value, Count);
+        var Right = UInt256.ShiftRight(Converted, Value);
 
-        var LeftSwappedUInt64 = UInt256.ShiftLeft(Value, 8UL);
+        var Arithmetic = UInt256.ShiftRightArithmetic(Converted, Value);
 
-        var RightIntended = UInt256.ShiftRight(1, new UInt256(8));
+        // Assert
+        Assert.Equal(ExpectedCount, Converted);
 
-        var RightSwapped = UInt256.ShiftRight(new UInt256(8), 1);
+        Assert.Equal(ExpectedLeft, Left.ToBigInteger());
 
-        var ArithmeticIntended = UInt256.ShiftRightArithmetic(1, MinusOne);
+        Assert.Equal(ExpectedRight, Right.ToBigInteger());
 
-        var ArithmeticSwapped = UInt256.ShiftRightArithmetic(MinusOne, 1);
+        Assert.Equal(ExpectedArithmetic, Arithmetic.ToBigInteger());
+    }
 
-        // Assert: 1 << 8 is 256 but 8 << 1 is 16; 8 >> 1 is 4 but 1 >> 8 is 0; -1 >> 1 is -1
-        // arithmetically, but 1 shifted right by 2^256 - 1 bits is 0.
-        Assert.Equal(new UInt256(256), LeftIntended);
+    [Fact(DisplayName = "A Narrowing Cast Of A Huge Count Shifts By One Where The Saturating Conversion Shifts Everything Out.")]
+    public void ShiftStackWordCastVersusSaturating()
+    {
+        // Arrange: 2^64 + 1 as a popped shift count. Its low 64 bits are 1.
+        var Popped = Word((BigInteger.One << 64) + 1);
 
-        Assert.Equal(new UInt256(16), LeftSwapped);
+        var Value = UInt256.MaxValue;
 
-        Assert.Equal(new UInt256(16), LeftSwappedByte);
+        // Act
+        var Careless = UInt256.ShiftLeft((int)(ulong)Popped, Value);
 
-        Assert.Equal(new UInt256(16), LeftSwappedUInt64);
+        var Correct = UInt256.ShiftLeft(Popped.ToInt32Saturating(), Value);
 
-        Assert.Equal(new UInt256(4), RightIntended);
+        var CorrectArithmetic = UInt256.ShiftRightArithmetic(Popped.ToInt32Saturating(), Value);
 
-        Assert.Equal(UInt256.Zero, RightSwapped);
+        // Assert: the cast keeps the low bits and shifts by one; the EVM result is zero for
+        // SHL and all ones for SAR of a negative value.
+        Assert.Equal(Word(Modulus - 2), Careless);
 
-        Assert.Equal(MinusOne, ArithmeticIntended);
+        Assert.Equal(UInt256.Zero, Correct);
 
-        Assert.Equal(UInt256.Zero, ArithmeticSwapped);
+        Assert.Equal(UInt256.MaxValue, CorrectArithmetic);
     }
 
     [Fact(DisplayName = "A Literal Count Is Read As The Shift, Not The Value.")]
@@ -211,13 +224,13 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(256, Positive));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(Huge, MinusOne));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftLeft(Huge.ToInt32Saturating(), MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(Huge, MinusOne));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRight(Huge.ToInt32Saturating(), MinusOne));
 
-        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(Huge, MinusOne));
+        Assert.Equal(UInt256.MaxValue, UInt256.ShiftRightArithmetic(Huge.ToInt32Saturating(), MinusOne));
 
-        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(Huge, Positive));
+        Assert.Equal(UInt256.Zero, UInt256.ShiftRightArithmetic(Huge.ToInt32Saturating(), Positive));
     }
 
     [Fact(DisplayName = "ShiftRightArithmetic By 255 Leaves Only The Sign.")]
@@ -239,6 +252,19 @@ public sealed partial class UInt256Tests
         Assert.Equal(UInt256.Zero, Positive);
     }
 
+    [Theory(DisplayName = "Named Shifts Reject A Negative Count.")]
+    [InlineData(-1)]
+    [InlineData(int.MinValue)]
+    public void ShiftNegativeCount(int Shift)
+    {
+        // Assert: an EVM count is never negative, so a negative int is a caller's bug.
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftLeft(Shift, UInt256.One));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRight(Shift, UInt256.One));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => UInt256.ShiftRightArithmetic(Shift, UInt256.MaxValue));
+    }
+
     [Theory(DisplayName = "Shift Operators Mask A Negative Count Too.")]
     [InlineData(-1, 255)]
     [InlineData(-255, 1)]
@@ -246,8 +272,7 @@ public sealed partial class UInt256Tests
     [InlineData(int.MinValue, 0)]
     public void ShiftOperatorsNegativeCount(int Shift, int Equivalent)
     {
-        // Arrange: a named shift cannot be given a negative count at all, because its count is
-        // an unsigned word. The operators take an int and use its low eight bits.
+        // Arrange: a named shift rejects a negative count. The operators use its low eight bits.
         var Value = Word($"8{new string('0', 62)}1");
 
         // Assert
