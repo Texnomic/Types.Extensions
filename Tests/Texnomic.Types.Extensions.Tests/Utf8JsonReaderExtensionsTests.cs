@@ -190,34 +190,90 @@ public sealed class Utf8JsonReaderExtensionsTests
         });
     }
 
-    [Theory(DisplayName = "Pinned: The Narrow Readers Still Throw Their Own Exception Types.")]
-    [InlineData("\"0xzz\"", typeof(FormatException))]
-    [InlineData("\"0x10000000000000000\"", typeof(OverflowException))]
-    [InlineData("\"\"", typeof(ArgumentOutOfRangeException))]
-    [InlineData("\"0\"", typeof(IndexOutOfRangeException))]
-    public void NarrowReadersExceptionTypes(string Json, Type Expected)
+    [Theory(DisplayName = "Every Hex Reader Reports A Failure As A JsonException With The Cause Inside.")]
+    [InlineData("GetHexBytes", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexBytes", "\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("GetHexBytes", "\"0\"", typeof(IndexOutOfRangeException))]
+    [InlineData("GetHexBigDecimal", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexBigDecimal", "\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("GetHexBigDecimalScaled", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexUInt64", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexUInt64", "\"0x10000000000000000\"", typeof(OverflowException))]
+    [InlineData("GetHexUInt64", "\"0\"", typeof(IndexOutOfRangeException))]
+    [InlineData("GetHexInt64", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexInt64", "\"0x10000000000000000\"", typeof(OverflowException))]
+    [InlineData("GetHexUInt32", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexUInt32", "\"0x100000000\"", typeof(OverflowException))]
+    [InlineData("GetHexUInt32", "\"0x00000000000000000000000000000000000000000000000000000001ffffffff\"", typeof(OverflowException))]
+    [InlineData("GetHexUInt32", "\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("GetHexInt32", "\"0xzz\"", typeof(FormatException))]
+    [InlineData("GetHexInt32", "\"0x100000000\"", typeof(OverflowException))]
+    public void ReadersWrapFailures(string Member, string Json, Type Cause)
     {
-        // Arrange: GetHexUInt64 and the other narrow readers are left as they are, because a
-        // caller catches OverflowException from them; see the follow-up in
-        // docs/decisions/0002-uint256-helpers.md.
-        Exception Caught = null;
-
-        // Act
-        try
-        {
-            var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
-
-            Reader.Read();
-
-            _ = Reader.GetHexUInt64();
-        }
-        catch (Exception Error)
-        {
-            Caught = Error;
-        }
+        // Act: the last GetHexUInt32 row is a 32-byte word too large for 32 bits, as a
+        // contract call returns for an out-of-range "decimals".
+        var Error = Assert.Throws<JsonException>(() => Call(Member, Json));
 
         // Assert
-        Assert.IsType(Expected, Caught);
+        Assert.IsType(Cause, Error.InnerException);
+    }
+
+    [Theory(DisplayName = "Every Hex Reader Still Reads A Well-Formed Value.")]
+    [InlineData("GetHexBytes", "\"0xdeadbeef\"", "DEADBEEF")]
+    [InlineData("GetHexBigDecimal", "\"0xde0b6b3a7640000\"", "1000000000000000000")]
+    [InlineData("GetHexBigDecimalScaled", "\"0xde0b6b3a7640000\"", "1")]
+    [InlineData("GetHexUInt64", "\"0xffffffffffffffff\"", "18446744073709551615")]
+    [InlineData("GetHexInt64", "\"0x7fffffffffffffff\"", "9223372036854775807")]
+    [InlineData("GetHexUInt32", "\"0x0000000000000000000000000000000000000000000000000000000000000012\"", "18")]
+    [InlineData("GetHexInt32", "\"0x7fffffff\"", "2147483647")]
+    public void ReadersReadValues(string Member, string Json, string Expected)
+    {
+        // Act: the GetHexUInt32 row is the word an ERC-20 "decimals" call returns for 18.
+        var Value = Call(Member, Json);
+
+        // Assert
+        Assert.Equal(Expected, Value);
+    }
+
+    [Theory(DisplayName = "Pinned: The Older Hex Readers Read A Number Token As Zero And Drop An Unchecked Prefix.")]
+    [InlineData("GetHexUInt64", "26", "0")]
+    [InlineData("GetHexUInt32", "26", "0")]
+    [InlineData("GetHexBigDecimal", "26", "0")]
+    [InlineData("GetHexBytes", "26", "")]
+    [InlineData("GetHexUInt64", "\"1234\"", "52")]
+    [InlineData("GetHexUInt32", "\"1234\"", "52")]
+    [InlineData("GetHexBigDecimal", "\"1234\"", "52")]
+    [InlineData("GetHexBytes", "\"1234\"", "34")]
+    public void OlderReadersLeniency(string Member, string Json, string Expected)
+    {
+        // Act: pre-existing leniency, left unchanged and pinned so that a change is deliberate.
+        // The token type is not checked and the first two characters are dropped unseen, so
+        // the number 26 reads as zero and "1234" as 0x34. Whether to make these readers strict
+        // is a follow-up question in docs/decisions/0002-uint256-helpers.md.
+        var Value = Call(Member, Json);
+
+        // Assert
+        Assert.Equal(Expected, Value);
+    }
+
+    /// <summary>Calls one reader extension on the first token of <paramref name="Json"/> and returns its result as text.</summary>
+    private static string Call(string Member, string Json)
+    {
+        var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
+
+        Reader.Read();
+
+        return Member switch
+        {
+            "GetHexBytes" => Convert.ToHexString(Reader.GetHexBytes()),
+            "GetHexBigDecimal" => Reader.GetHexBigDecimal().WholeValue.ToString(CultureInfo.InvariantCulture),
+            "GetHexBigDecimalScaled" => Reader.GetHexBigDecimal(BigInteger.Pow(10, 18)).WholeValue.ToString(CultureInfo.InvariantCulture),
+            "GetHexUInt64" => Reader.GetHexUInt64().ToString(CultureInfo.InvariantCulture),
+            "GetHexInt64" => Reader.GetHexInt64().ToString(CultureInfo.InvariantCulture),
+            "GetHexUInt32" => Reader.GetHexUInt32().ToString(CultureInfo.InvariantCulture),
+            "GetHexInt32" => Reader.GetHexInt32().ToString(CultureInfo.InvariantCulture),
+            _ => throw new ArgumentException($"Unknown Reader Member {Member}.", nameof(Member)),
+        };
     }
 
     private static UInt256 Read(string Json)
