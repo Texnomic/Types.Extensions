@@ -31,7 +31,7 @@ public sealed class BigIntegerExtensionsTests
         Assert.Equal("0xff", Value.AsHex());
     }
 
-    [Theory(DisplayName = "Awaiting Ruling: ToBytes Then ToInt256 Does Not Round-Trip A Negative Value Shorter Than 32 Bytes.")]
+    [Theory(DisplayName = "Pinned: ToBytes Then ToInt256 Does Not Round-Trip A Negative Value Shorter Than 32 Bytes.")]
     [InlineData("0", "00", "0", "0")]
     [InlineData("255", "ff", "255", "-1")]
     [InlineData("-1", "ff", "255", "-1")]
@@ -42,13 +42,12 @@ public sealed class BigIntegerExtensionsTests
     [InlineData("-57896044618658097711785492504343953926634992332820282019728792003956564819968", "8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
     public void ToBytesToInt256RoundTrip(string Number, string ExpectedBytes, string ExpectedBack, string ExpectedUnderPreviousRule)
     {
-        // Arrange: this pins a fact, not a decision. ToBytes writes a non-negative value as
-        // unsigned bytes and a negative one as minimal two's complement, so -1 and 255 are both
-        // the single byte 0xff and no reader can tell them apart. Under the current rule
-        // (zero-extend to 256 bits) 255 survives and -1 comes back as 255. Under the previous
-        // rule (sign at the input's own length) -1 survived and 255 came back as -1. Which
-        // rule, and whether the write side should change, awaits the maintainer's ruling; see
-        // docs/decisions/0002-uint256-helpers.md.
+        // Arrange: ToBytes is unchanged by ruling. It writes a non-negative value as unsigned
+        // bytes and a negative one as minimal two's complement, so -1 and 255 are both the
+        // single byte 0xff and no reader can tell them apart. ToInt256 reads a full 256-bit
+        // word (ruling of 2026-12-26), so 255 survives and -1 comes back as 255. A signed value
+        // is written with ToInt256Bytes instead, which round-trips; see the tests below. The
+        // last column is what the rule before that ruling returned.
         var Value = BigInteger.Parse(Number, CultureInfo.InvariantCulture);
 
         // Act
@@ -73,5 +72,115 @@ public sealed class BigIntegerExtensionsTests
         Assert.Equal(Back, BackLittleEndian);
 
         Assert.Equal(BigInteger.Parse(ExpectedUnderPreviousRule, CultureInfo.InvariantCulture), PreviousRule);
+    }
+
+    [Theory(DisplayName = "ToInt256Bytes Then ToInt256 Round-Trips Every Signed Word In Both Byte Orders.")]
+    [InlineData("0", "0000000000000000000000000000000000000000000000000000000000000000")]
+    [InlineData("255", "00000000000000000000000000000000000000000000000000000000000000ff")]
+    [InlineData("-1", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")]
+    [InlineData("-128", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80")]
+    [InlineData("-129", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f")]
+    [InlineData("-2147483648", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff80000000")]
+    [InlineData("57896044618658097711785492504343953926634992332820282019728792003956564819967", "7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff")]
+    [InlineData("-57896044618658097711785492504343953926634992332820282019728792003956564819968", "8000000000000000000000000000000000000000000000000000000000000000")]
+    public void ToInt256BytesRoundTrip(string Number, string ExpectedWord)
+    {
+        // Arrange: the same values as the pinned table above; here -1 and 255 are different words.
+        var Value = BigInteger.Parse(Number, CultureInfo.InvariantCulture);
+
+        // Act
+        var BigEndian = Value.ToInt256Bytes();
+
+        var LittleEndian = Value.ToInt256Bytes(IsBigEndian: false);
+
+        // Assert
+        Assert.Equal(Convert.FromHexString(ExpectedWord), BigEndian);
+
+        Assert.Equal(BigEndian.Reverse(), LittleEndian);
+
+        Assert.Equal(Value, BigEndian.ToInt256());
+
+        Assert.Equal(Value, LittleEndian.ToInt256(IsBigEndian: false));
+
+        Assert.Equal($"0x{ExpectedWord}", Value.AsInt256Hex());
+
+        Assert.Equal(ExpectedWord, Value.AsInt256Hex(Prefixed: false));
+    }
+
+    [Fact(DisplayName = "ToInt256Bytes Then ToInt256 Round-Trips Random Signed Words.")]
+    public void ToInt256BytesRandomRoundTrip()
+    {
+        // Arrange: 5,000 values of random length up to 32 bytes, read as signed, from a fixed seed.
+        var Random = new Random(20261226);
+
+        Span<byte> Destination = stackalloc byte[32];
+
+        for (var Iteration = 0; Iteration < 5000; Iteration++)
+        {
+            var Source = new byte[Random.Next(1, 33)];
+
+            Random.NextBytes(Source);
+
+            var Value = new BigInteger(Source, isUnsigned: false, isBigEndian: true);
+
+            // Act
+            var BigEndian = Value.ToInt256Bytes().ToInt256();
+
+            var LittleEndian = Value.ToInt256Bytes(IsBigEndian: false).ToInt256(IsBigEndian: false);
+
+            var Written = Value.TryWriteInt256Bytes(Destination, out var BytesWritten);
+
+            var FromSpan = ((ReadOnlySpan<byte>)Destination).ToInt256();
+
+            // Assert
+            if (BigEndian != Value || LittleEndian != Value || FromSpan != Value || Written is false || BytesWritten is not 32)
+                Assert.Fail($"{Value} did not round-trip as a signed word.");
+        }
+    }
+
+    [Theory(DisplayName = "The Signed Word Writers Reject A Value Outside Minus 2^255 To 2^255 Minus One.")]
+    [InlineData("57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("-57896044618658097711785492504343953926634992332820282019728792003956564819969")]
+    [InlineData("115792089237316195423570985008687907853269984665640564039457584007913129639935")]
+    public void ToInt256BytesOutOfRange(string Number)
+    {
+        // Arrange: 2^255, -2^255 - 1, and 2^256 - 1, which is a valid unsigned word but not a signed one.
+        var Value = BigInteger.Parse(Number, CultureInfo.InvariantCulture);
+
+        var Destination = new byte[32];
+
+        // Assert
+        Assert.Throws<OverflowException>(() => Value.ToInt256Bytes());
+
+        Assert.Throws<OverflowException>(() => Value.TryWriteInt256Bytes(Destination, out _));
+
+        Assert.Throws<OverflowException>(() => Value.AsInt256Hex());
+    }
+
+    [Fact(DisplayName = "TryWriteInt256Bytes Writes 32 Bytes, Leaves The Rest Alone, And Fails On A Short Buffer.")]
+    public void TryWriteInt256BytesBuffer()
+    {
+        // Arrange
+        var Roomy = Enumerable.Repeat((byte)0xaa, 34).ToArray();
+
+        var Tight = new byte[31];
+
+        // Act
+        var Written = BigInteger.MinusOne.TryWriteInt256Bytes(Roomy, out var BytesWritten);
+
+        var Refused = BigInteger.MinusOne.TryWriteInt256Bytes(Tight, out var NotWritten);
+
+        // Assert
+        Assert.True(Written);
+
+        Assert.Equal(32, BytesWritten);
+
+        Assert.Equal(Enumerable.Repeat((byte)0xff, 32), Roomy[..32]);
+
+        Assert.Equal([0xaa, 0xaa], Roomy[32..]);
+
+        Assert.False(Refused);
+
+        Assert.Equal(0, NotWritten);
     }
 }

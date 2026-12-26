@@ -102,9 +102,9 @@ Reads and writes a `UInt256` as a JSON-RPC quantity: `0x`, lowercase, no leading
 
 It supports values only. Property names (dictionary keys) are left out on purpose; see the open questions. `GetHexUInt256` itself does read a property-name token, for callers that walk an object by hand.
 
-### Signed 256-bit decoding (applied; the rule awaits the maintainer's ruling)
+### Signed 256-bit values: read a full word, write a full word (ruling, maintainer, 2026-12-26)
 
-`ToInt256` on the three byte receivers, `HexToInt256` and `GetHexInt256` currently read the input as a 256-bit two's complement word: shorter input is zero-extended, and the sign is bit 255. More than 32 bytes throws `ArgumentException`. Before, the sign was taken at the input's own length. The change is in its own commit so that it can be reverted alone. The narrow decoders (`ToInt32`, `ToInt64`) are not changed; see the open questions.
+`ToInt256` on the three byte receivers, `HexToInt256` and `GetHexInt256` read the input as a 256-bit two's complement word: shorter input is zero-extended, and the sign is bit 255. More than 32 bytes throws `ArgumentException`. Before, the sign was taken at the input's own length. The change is in its own commit so that it can be reverted alone. The narrow decoders (`ToInt32`, `ToInt64`) are not changed; see the open questions.
 
 **What the evidence shows about callers.** An earlier version of this record said some callers rely on the sign being taken at the input's length. That was wrong. Every call site of `ToInt256` that could be found in the repositories that use this library passes exactly 32 bytes: ABI word readers, and an interpreter whose stack left-pads every item to 32 bytes before it is read. For 32-byte input the two rules give the same result. No caller of `HexToInt256` or `GetHexInt256` was found.
 
@@ -123,13 +123,19 @@ It supports values only. Property names (dictionary keys) are left out on purpos
 
 The previous rule lost every non-negative value whose top byte has its high bit set; the current rule loses every negative value shorter than 32 bytes. A test, `ToBytesToInt256RoundTrip`, pins both columns. One caller does write a possibly negative result with `ToBytes()` and read it back with `ToInt256`: the interpreter above. Its stack zero-pads the minimal bytes to 32 before the read, so a negative result comes back positive under both rules; that is in its own code and neither rule changes it.
 
-**Options, none chosen here:**
+**Ruling.** Reading stays as it is: a full 256-bit two's complement word. The write side gains members that produce exactly such a word, and `BigInteger.ToBytes()`, `TryWriteBytes()` and `AsPaddedHex()` are left unchanged:
 
-1. Revert to the sign at the input's own length. Negative values written by `ToBytes()` round-trip again; 255 written by `ToBytes()` reads back as -1 again. Current callers see no difference.
-2. Keep zero-extension and make the write side unambiguous: a signed write that always emits a full 32-byte two's complement word. `BigInteger.ToBytes()` and `TryWriteBytes()` would either change for negative values or gain a named sibling, and `AsPaddedHex` on a negative value would follow. Every value from -2^255 to 2^255 - 1 then round-trips. Callers that push a negative `BigInteger.ToBytes()` would start getting 32 bytes instead of the minimal length.
-3. Keep zero-extension, leave the write side, and document that `ToBytes()` and `ToInt256` are not a pair for negative values.
+- `BigInteger.ToInt256Bytes(IsBigEndian = true)`: 32 bytes of two's complement, sign-extended.
+- `BigInteger.TryWriteInt256Bytes(Destination, out BytesWritten, IsBigEndian = true)`: the same into a span; `false` when the span is shorter than 32 bytes.
+- `BigInteger.AsInt256Hex(Prefixed = true)`: the same word as 64 lowercase hex digits.
 
-Recommendation: option 2 as a named sibling (a 32-byte signed write beside `ToBytes()`, which stays as it is), so that nothing existing changes and the signed pair is exact. Until the ruling, the code is as option 3.
+All three throw `OverflowException` for a value below -2^255 or above 2^255 - 1.
+
+**A signed value must be written with these members to read back.** -1 written with `ToInt256Bytes()` is 32 bytes of `0xff` and reads back as -1; written with `ToBytes()` it is the single byte `0xff`, which `ToInt256` reads as 255, the same as 255 itself. `ToInt256Bytes` and `ToInt256` round-trip every value from -2^255 to 2^255 - 1 in both byte orders; tests cover the table above and 5,000 random values. The pinned test for `ToBytes()` stays, to hold its unchanged behaviour.
+
+No unsigned counterpart was added: `UInt256.ToBytes()` and `TryWriteBytes()` already write an unsigned word as exactly 32 bytes.
+
+The two options not taken were to revert to the sign at the input's own length, and to keep the read rule while only documenting that `ToBytes()` and `ToInt256` are not a pair.
 
 ### Additions to `UInt256` for callers porting from `BigInteger`
 
@@ -147,8 +153,7 @@ Recommendation: option 2 as a named sibling (a 32-byte signed write beside `ToBy
    - Options: (a) make all of them unsigned and add signed variants by name; (b) make all of them 256-bit two's complement like `ToInt256`; (c) leave them.
 2. **A bare `0x` is zero** in `HexToUInt256`, `GetHexUInt256` and the converter. Strict JSON-RPC would reject it.
 3. **`HexToUInt256` accepts `00` as a prefix.** It has to, while `HexToBytes` aligns in place, so unprefixed hex that happens to start with `00` is read as if prefixed.
-7. **The signed 256-bit rule and its write side**: the three options above.
-8. **Leniency of the older reader extensions.** `GetHexBytes`, `GetHexBigDecimal` and the narrow readers read a JSON number as zero and accept an unprefixed string, dropping its first two characters. Making them require a string token and the prefix, as `GetHexUInt256` does, would be a further breaking change.
+7. **Leniency of the older reader extensions.** `GetHexBytes`, `GetHexBigDecimal` and the narrow readers read a JSON number as zero and accept an unprefixed string, dropping its first two characters. Making them require a string token and the prefix, as `GetHexUInt256` does, would be a further breaking change.
 4. **`UInt256` as a JSON dictionary key.** Keys are text, and callers differ on whether a word key is decimal or hexadecimal. The converter does not implement `ReadAsPropertyName` or `WriteAsPropertyName` until that is decided.
 5. **The version property.** 2.0.0 is recorded in the changelog as intended; the property in `Directory.Build.props` still says 1.0.0.
 6. **Overflow-reporting arithmetic** (`AddOverflow`, `SubtractUnderflow`, `MultiplyOverflow`) is deferred to a follow-up.

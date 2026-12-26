@@ -70,6 +70,8 @@ The `ToUInt256`, `ToUInt256Array`, `HexToUInt256` and `GetHexUInt256` extension 
 
 **Porting from `BigInteger`.** Arithmetic on a `UInt256` wraps at 2^256. `(A + B) % C` and `(A * B) % C` therefore take the remainder of a wrapped value and are silently wrong where the sum or product overflows; write `UInt256.AddMod(A, B, C)` and `UInt256.MulMod(A, B, C)`. For narrowing, pick by what "too large" means: `ToInt32Saturating()` for a shift count or byte index, where a huge value has a defined result; `TryToInt32(out ...)` for a memory offset, a length or a jump destination, where it is an error. `IsSignBitSet` and `ToSignedBigInteger()` show a word as the signed opcodes see it.
 
+**Signed words.** `ToInt256` reads 32 bytes of two's complement, and `BigInteger.ToInt256Bytes()` writes them; the pair round-trips every value from -2^255 to 2^255 - 1. Do not write a signed value with `ToBytes()`: it emits the shortest form, in which -1 and 255 are the same byte `0xff`.
+
 See [docs/decisions/0001-uint256.md](docs/decisions/0001-uint256.md) and [docs/decisions/0002-uint256-helpers.md](docs/decisions/0002-uint256-helpers.md) for the design records.
 
 ### Fixed-width hex (preserves leading zeros)
