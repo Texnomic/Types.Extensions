@@ -89,8 +89,8 @@ var IsLess = Sum < Int256.Zero;                       // signed comparison, EVM 
 UInt256 Word = Sum.AsUnsigned();                      // the same bits, unsigned
 Int256 Back = Word.AsSigned();
 
-string Decimal = Sum.ToString();                      // "-1000000000000000005"
-string Hex = Sum.AsHex();                             // 0x and 64 digits of two's complement
+string Decimal = Sum.ToString("D", null);             // "-1000000000000000005"
+string Hex = Sum.ToString();                          // 0x and 64 digits of two's complement; AsHex() is the same
 ```
 
 Operators keep their .NET meaning, as on `long` and `Int128`: `+`, `-`, `*` wrap and throw `OverflowException` in a `checked` context; `/` and `%` truncate toward zero, throw on a zero divisor and on `MinValue / -1`; `>>` is arithmetic and `>>>` is logical, with the count masked to 0..255. `Add`, `Subtract`, `Multiply` and `Negate` wrap in every context, and `Divide` and `Mod` are the EVM `SDIV` and `SMOD`; these six never throw. `Abs` throws for `MinValue`.
@@ -103,7 +103,7 @@ var Sar = UInt256.ShiftRightArithmetic(Count, Value.AsUnsigned()).AsSigned();   
 
 The two types do not mix: `Signed + Unsigned` does not compile. Every explicit cast out of `Int256` (to `UInt256`, to `long`, `int`, `ulong`, `decimal` and the rest) checks the value in any context and throws `OverflowException` when it does not fit, as casts from `BigInteger` do. `AsUnsigned()` and `AsSigned()` reinterpret the bits; `ToInt32()`, `ToInt64()` and `ToInt128()` keep the low bits. `UInt256` follows the same rule: its casts check the value, and `ToUInt64()` and `ToUInt128()` keep the low bits. A cast in from `double`, `float` or `decimal`, to either type, drops the fraction and throws for NaN, infinity or a value out of range.
 
-Text is formatted and parsed with the invariant culture unless a provider is passed; this now holds for `UInt256` too. `ToString()` is decimal with a leading minus, not hex, because hex text of a negative number has no single reading. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `HexInt256JsonConverter` reads and writes the full `0x` word. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
+Text is formatted and parsed with the invariant culture unless a provider is passed; this now holds for `UInt256` too. `ToString()` is the two's complement word, `0x` and 64 hex digits, as `UInt256.ToString()` is `0x` hex; `ToString("D", null)` is decimal with a leading minus. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `HexInt256JsonConverter` reads and writes the full `0x` word. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
 
 ### Fixed-width hex (preserves leading zeros)
 
