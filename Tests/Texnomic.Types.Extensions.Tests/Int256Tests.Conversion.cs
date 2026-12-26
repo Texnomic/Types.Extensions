@@ -415,7 +415,7 @@ public sealed partial class Int256Tests
         }
     }
 
-    [Fact(DisplayName = "ToString Is Invariant Decimal With A Leading Minus And Parses Back.")]
+    [Fact(DisplayName = "ToString Is The 0x Word And Parses Back; The D Format Is Invariant Decimal With A Leading Minus.")]
     public void DecimalText()
     {
         // Arrange
@@ -439,12 +439,20 @@ public sealed partial class Int256Tests
 
             var TryParsed = Int256.TryParse(Text.AsSpan(), CultureInfo.InvariantCulture, out var Tried);
 
-            // Assert
-            if (Text != Expected || Parsed != Value || TryParsed is false || Tried != Value)
+            var Word = Number.AsInt256Hex();
+
+            // Assert: the default text is the word, on every path that takes no format.
+            if (Text != Word || Parsed != Value || TryParsed is false || Tried != Value)
                 Assert.Fail($"{Number} printed as {Text} and did not round-trip.");
 
-            if (Value.ToString("D", CultureInfo.InvariantCulture) != Expected || Value.ToString(null, CultureInfo.InvariantCulture) != Expected || $"{Value}" != Expected)
-                Assert.Fail($"{Number} did not format as decimal through the format overloads.");
+            if (Value.ToString(null, CultureInfo.InvariantCulture) != Word || Value.ToString(string.Empty, null) != Word || $"{Value}" != Word)
+                Assert.Fail($"{Number} did not format as the word through the format overloads.");
+
+            // Assert: decimal is still there by name, and parses back.
+            var Decimal = Value.ToString("D", CultureInfo.InvariantCulture);
+
+            if (Decimal != Expected || Int256.Parse(Decimal, CultureInfo.InvariantCulture) != Value)
+                Assert.Fail($"{Number} did not format as decimal with the D format.");
         }
     }
 
@@ -562,19 +570,29 @@ public sealed partial class Int256Tests
         // Arrange
         Int256 Value = -12345;
 
-        Span<char> Roomy = stackalloc char[16];
+        Span<char> Roomy = stackalloc char[80];
 
-        Span<char> Tight = stackalloc char[3];
+        Span<char> Tight = stackalloc char[65];
 
-        // Act
+        Span<char> Small = stackalloc char[8];
+
+        // Act: the default text is 66 characters; the D format is as short as the number.
         var Wrote = Value.TryFormat(Roomy, out var CharsWritten, default, CultureInfo.InvariantCulture);
 
         var Refused = Value.TryFormat(Tight, out var NotWritten, default, CultureInfo.InvariantCulture);
 
+        var WroteDecimal = Value.TryFormat(Small, out var DecimalWritten, "D", CultureInfo.InvariantCulture);
+
         // Assert
         Assert.True(Wrote);
 
-        Assert.Equal("-12345", Roomy[..CharsWritten].ToString());
+        Assert.Equal(66, CharsWritten);
+
+        Assert.Equal($"0x{new string('f', 60)}cfc7", Roomy[..CharsWritten].ToString());
+
+        Assert.True(WroteDecimal);
+
+        Assert.Equal("-12345", Small[..DecimalWritten].ToString());
 
         Assert.False(Refused);
 
@@ -686,27 +704,31 @@ public sealed partial class Int256Tests
         {
             CultureInfo.CurrentCulture = Tilde;
 
-            Span<char> Buffer = stackalloc char[16];
+            Span<char> Buffer = stackalloc char[80];
+
+            var Word = $"0x{new string('f', 58)}ed2979";
 
             // Act
             var Formatted = Value.TryFormat(Buffer, out var CharsWritten, default, null);
 
             // Assert: no provider means invariant, on every path.
-            Assert.Equal("-1234567", Value.ToString());
+            Assert.Equal(Word, Value.ToString());
 
-            Assert.Equal("-1234567", Value.ToString(null, null));
+            Assert.Equal(Word, Value.ToString(null, null));
 
             Assert.Equal("-1234567", Value.ToString("D", null));
 
             Assert.Equal("-1,234,567", Value.ToString("N0", null));
 
-            Assert.Equal("-1234567", $"{Value}");
+            Assert.Equal(Word, $"{Value}");
 
-            Assert.Equal("-1234567", string.Format(null, "{0}", Value));
+            Assert.Equal("-1234567", $"{Value:D}");
+
+            Assert.Equal(Word, string.Format(null, "{0}", Value));
 
             Assert.True(Formatted);
 
-            Assert.Equal("-1234567", Buffer[..CharsWritten].ToString());
+            Assert.Equal(Word, Buffer[..CharsWritten].ToString());
 
             Assert.Equal(Value, Int256.Parse("-1234567", null));
 
@@ -723,11 +745,13 @@ public sealed partial class Int256Tests
             Assert.Throws<FormatException>(() => Int256.Parse("~1234567", null));
 
             // Assert: an explicit provider is honoured.
-            Assert.Equal("~1234567", Value.ToString(null, Tilde));
+            Assert.Equal(Word, Value.ToString(null, Tilde));
+
+            Assert.Equal("~1234567", Value.ToString("D", Tilde));
 
             Assert.Equal("~1_234_567", Value.ToString("N0", Tilde));
 
-            Assert.Equal("~1234567", string.Format(Tilde, "{0}", Value));
+            Assert.Equal("~1234567", string.Format(Tilde, "{0:D}", Value));
 
             Assert.Equal(Value, Int256.Parse("~1234567", Tilde));
 

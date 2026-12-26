@@ -7,16 +7,17 @@ public readonly partial struct Int256
     // ───────────────────────────── Formatting ─────────────────────────────
 
     /// <summary>
-    /// Formats the value as a decimal integer with a leading <c>-</c> when negative, in the
-    /// invariant culture, so the text is the same on every machine and parses back. Every
-    /// formatting and parsing member uses the invariant culture when no provider is given.
+    /// Formats the value as its two's complement word: <c>0x</c> and exactly 64 lowercase
+    /// hexadecimal digits, the same text as <see cref="AsHex"/>. -1 is <c>0x</c> and 64
+    /// <c>f</c> digits. The text parses back.
     /// </summary>
     /// <remarks>
-    /// <see cref="UInt256.ToString()"/> writes <c>0x</c> hexadecimal. A signed value does not,
-    /// because hexadecimal text of a negative number has no single reading; use
-    /// <see cref="AsHex"/> for the two's complement word.
+    /// This matches <see cref="UInt256.ToString()"/>, which also writes <c>0x</c> hexadecimal,
+    /// except that the word is never shortened: a shorter form of a negative value could not
+    /// be told apart from a positive one. For a decimal integer with a minus sign use
+    /// <c>ToString("D", null)</c>.
     /// </remarks>
-    public override string ToString() => ToString(null, null);
+    public override string ToString() => AsHex();
 
     /// <summary>
     /// Formats the value as its two's complement word: exactly 64 lowercase hexadecimal
@@ -27,8 +28,8 @@ public readonly partial struct Int256
     public string AsHex(bool Prefixed = true) => Bits.AsPaddedHex(Size, Prefixed);
 
     /// <summary>
-    /// Formats the value with a standard numeric format string. A null or empty format gives a
-    /// decimal integer. <c>x</c>, <c>X</c> and <c>b</c> give the unprefixed hexadecimal or binary
+    /// Formats the value with a standard numeric format string. A null or empty format gives the
+    /// same text as <see cref="ToString()"/>, the <c>0x</c> word; <c>D</c> gives a decimal integer. <c>x</c>, <c>X</c> and <c>b</c> give the unprefixed hexadecimal or binary
     /// digits of the two's complement word, as on <see cref="Int128"/>: a negative value shows
     /// all 64 or 256 digits. Every other format (<c>D</c>, <c>N</c>, <c>R</c> and so on) is that
     /// of <see cref="BigInteger"/>.
@@ -41,7 +42,7 @@ public readonly partial struct Int256
         var Provider = formatProvider ?? CultureInfo.InvariantCulture;
 
         if (string.IsNullOrEmpty(format))
-            return ToBigInteger().ToString(Provider);
+            return AsHex();
 
         return format[0] is 'x' or 'X' or 'b' or 'B'
             ? Bits.ToString(format, Provider)
