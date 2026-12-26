@@ -41,7 +41,7 @@ public readonly partial struct UInt256
     /// other format (<c>D</c>, <c>N</c>, <c>R</c> and so on) is that of <see cref="BigInteger"/>.
     /// </summary>
     /// <param name="format">The format string, or null.</param>
-    /// <param name="formatProvider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="formatProvider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <exception cref="FormatException">The precision in <paramref name="format"/> is not a number.</exception>
     public string ToString(string format, IFormatProvider formatProvider)
     {
@@ -51,7 +51,7 @@ public readonly partial struct UInt256
         var Specifier = format[0];
 
         if (Specifier is not ('x' or 'X' or 'b' or 'B'))
-            return ToBigInteger().ToString(format, formatProvider);
+            return ToBigInteger().ToString(format, formatProvider ?? CultureInfo.InvariantCulture);
 
         var MinimumDigits = format.Length is 1
             ? 1
@@ -69,7 +69,7 @@ public readonly partial struct UInt256
     /// <param name="destination">The buffer to write to.</param>
     /// <param name="charsWritten">The number of characters written, or 0 on failure.</param>
     /// <param name="format">The format string, or empty.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <returns><c>false</c> when <paramref name="destination"/> is too short.</returns>
     public bool TryFormat(Span<char> destination, out int charsWritten, ReadOnlySpan<char> format, IFormatProvider provider)
     {
@@ -119,7 +119,7 @@ public readonly partial struct UInt256
     /// the output of <see cref="ToString()"/> parses back.
     /// </summary>
     /// <param name="s">The text to parse.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <exception cref="ArgumentNullException"><paramref name="s"/> is null.</exception>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
@@ -127,7 +127,7 @@ public readonly partial struct UInt256
 
     /// <summary>Parses a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
     public static UInt256 Parse(ReadOnlySpan<char> s, IFormatProvider provider) => Parse(s, DefaultStyle(s), provider);
@@ -139,7 +139,7 @@ public readonly partial struct UInt256
     /// </summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="style">The permitted number style.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <exception cref="ArgumentNullException"><paramref name="s"/> is null.</exception>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number in that style.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
@@ -156,7 +156,7 @@ public readonly partial struct UInt256
     /// </summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="style">The permitted number style.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <exception cref="FormatException"><paramref name="s"/> is not a number in that style.</exception>
     /// <exception cref="OverflowException">The number is negative or needs more than 256 bits.</exception>
     public static UInt256 Parse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider provider)
@@ -169,7 +169,7 @@ public readonly partial struct UInt256
 
     /// <summary>Tries to parse a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse, or null.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is not a number or does not fit.</returns>
     public static bool TryParse(string s, IFormatProvider provider, out UInt256 result)
@@ -177,7 +177,7 @@ public readonly partial struct UInt256
 
     /// <summary>Tries to parse a decimal integer, or a hexadecimal one when the text starts with <c>0x</c>.</summary>
     /// <param name="s">The text to parse.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is not a number or does not fit.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, IFormatProvider provider, out UInt256 result)
@@ -186,7 +186,7 @@ public readonly partial struct UInt256
     /// <summary>Tries to parse an integer in the given style.</summary>
     /// <param name="s">The text to parse, or null.</param>
     /// <param name="style">The permitted number style.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is null, is not a number in that style, or does not fit.</returns>
     public static bool TryParse(string s, NumberStyles style, IFormatProvider provider, out UInt256 result)
@@ -195,7 +195,7 @@ public readonly partial struct UInt256
     /// <summary>Tries to parse an integer in the given style.</summary>
     /// <param name="s">The text to parse.</param>
     /// <param name="style">The permitted number style.</param>
-    /// <param name="provider">Culture-specific formatting, or null for the current culture.</param>
+    /// <param name="provider">Culture-specific formatting, or null for the invariant culture.</param>
     /// <param name="result">The parsed value, or zero on failure.</param>
     /// <returns><c>false</c> when the text is not a number in that style or does not fit.</returns>
     public static bool TryParse(ReadOnlySpan<char> s, NumberStyles style, IFormatProvider provider, out UInt256 result)
@@ -224,6 +224,9 @@ public readonly partial struct UInt256
 
     private static bool TryParseBigInteger(ReadOnlySpan<char> Text, NumberStyles Style, IFormatProvider Provider, out BigInteger Parsed)
     {
+        // No provider means the invariant culture, for parsing as for formatting.
+        Provider ??= CultureInfo.InvariantCulture;
+
         if ((Style & RadixStyles) is 0)
             return BigInteger.TryParse(Text, Style, Provider, out Parsed);
 

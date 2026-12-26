@@ -3,6 +3,12 @@ namespace Texnomic.Types.Extensions;
 public readonly partial struct UInt256
 {
     /// <summary>
+    /// Returns the same 256 bits as a signed two's complement integer, at no cost: a word with
+    /// <see cref="IsSignBitSet"/> is negative. <see cref="Int256.AsUnsigned"/> goes back.
+    /// </summary>
+    public Int256 AsSigned() => new(this);
+
+    /// <summary>
     /// EVM <c>SDIV</c>: two's complement signed division, truncating toward zero. A zero divisor
     /// gives zero, and -2^255 divided by -1 gives -2^255 (the one quotient that does not fit).
     /// </summary>

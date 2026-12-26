@@ -669,4 +669,124 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(SignBit - 1, Word(SignBit - 1).ToSignedBigInteger());
     }
+
+    [Fact(DisplayName = "Without A Provider, Decimal Formatting And Parsing Use The Invariant Culture Whatever The Current Culture Is.")]
+    public void InvariantWithoutProvider()
+    {
+        // Arrange: a culture whose group separator and positive sign are not the invariant ones.
+        var Odd = (CultureInfo)CultureInfo.InvariantCulture.Clone();
+
+        Odd.NumberFormat.NumberGroupSeparator = "_";
+
+        Odd.NumberFormat.PositiveSign = "p";
+
+        var Previous = CultureInfo.CurrentCulture;
+
+        var Value = new UInt256(1234567);
+
+        try
+        {
+            CultureInfo.CurrentCulture = Odd;
+
+            // Assert: no provider means invariant.
+            Assert.Equal("1,234,567", Value.ToString("N0", null));
+
+            Assert.Equal("1234567", Value.ToString("D", null));
+
+            Assert.Equal("1,234,567", $"{Value:N0}");
+
+            Assert.Equal(Value, UInt256.Parse("+1234567", null));
+
+            Assert.Equal(Value, UInt256.Parse("1,234,567", NumberStyles.Number, null));
+
+            Assert.True(UInt256.TryParse("+1234567", null, out var Parsed));
+
+            Assert.Equal(Value, Parsed);
+
+            Assert.False(UInt256.TryParse("p1234567", null, out _));
+
+            // Assert: an explicit provider is honoured.
+            Assert.Equal("1_234_567", Value.ToString("N0", Odd));
+
+            Assert.Equal(Value, UInt256.Parse("p1234567", Odd));
+
+            Assert.Equal(Value, UInt256.Parse("1_234_567", NumberStyles.Number, Odd));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = Previous;
+        }
+    }
+
+    [Fact(DisplayName = "A Cast In From Double, Float Or Decimal Truncates Toward Zero As BigInteger Does, And Throws For NaN, Infinity Or A Value Out Of Range.")]
+    public void FloatingCastsIn()
+    {
+        // Arrange
+        var Random = new Random(5201);
+
+        List<double> Doubles =
+        [
+            0.0, -0.0, 0.5, -0.5, 1.9, -1.9, 1e30, -1e30, 9223372036854775808.0, 18446744073709551616.0, -9223372036854777856.0,
+            Math.Pow(2, 255), -Math.Pow(2, 255), Math.BitDecrement(Math.Pow(2, 255)), Math.BitDecrement(-Math.Pow(2, 255)),
+            Math.Pow(2, 256), Math.BitDecrement(Math.Pow(2, 256)), -Math.Pow(2, 256),
+            double.MaxValue, double.MinValue, double.Epsilon, double.NaN, double.PositiveInfinity, double.NegativeInfinity,
+        ];
+
+        for (var Iteration = 0; Iteration < 5000; Iteration++)
+            Doubles.Add((Random.NextDouble() - 0.5) * Math.Pow(2, Random.Next(-10, 262)));
+
+        decimal[] Decimals = [0m, 0.5m, -0.5m, 1.9m, -1.9m, 123456789.987654321m, -123456789.987654321m, decimal.MaxValue, decimal.MinValue, decimal.One, decimal.MinusOne];
+
+        // Assert
+        foreach (var Source in Doubles)
+        {
+            AssertCastIn($"double {Source:R}", () => (BigInteger)Source, () => unchecked((UInt256)Source).ToBigInteger(), () => checked((UInt256)Source).ToBigInteger());
+
+            var Single = (float)Source;
+
+            AssertCastIn($"float {Single:R}", () => (BigInteger)Single, () => unchecked((UInt256)Single).ToBigInteger(), () => checked((UInt256)Single).ToBigInteger());
+        }
+
+        foreach (var Source in Decimals)
+            AssertCastIn($"decimal {Source}", () => (BigInteger)Source, () => unchecked((UInt256)Source).ToBigInteger(), () => checked((UInt256)Source).ToBigInteger());
+    }
+
+    /// <summary>
+    /// The cast in must give what the same cast into BigInteger gives when that is in range,
+    /// and throw OverflowException where BigInteger's cast throws or its result is out of
+    /// range, in a checked and in an unchecked context alike.
+    /// </summary>
+    private static void AssertCastIn(string What, Func<BigInteger> Oracle, Func<BigInteger> Unchecked, Func<BigInteger> Checked)
+    {
+        BigInteger? Expected;
+
+        try
+        {
+            var Wide = Oracle();
+
+            Expected = Wide >= BigInteger.Zero && Wide <= (Modulus - 1)
+                ? Wide
+                : null;
+        }
+        catch (OverflowException)
+        {
+            Expected = null;
+        }
+
+        foreach (var Cast in (Func<BigInteger>[])[Unchecked, Checked])
+        {
+            try
+            {
+                var Result = Cast();
+
+                if (Expected is null || Result != Expected)
+                    Assert.Fail($"The cast in of {What} gave {Result}, expected {(Expected is null ? "OverflowException" : $"{Expected}")}.");
+            }
+            catch (OverflowException)
+            {
+                if (Expected is not null)
+                    Assert.Fail($"The cast in of {What} threw, expected {Expected}.");
+            }
+        }
+    }
 }

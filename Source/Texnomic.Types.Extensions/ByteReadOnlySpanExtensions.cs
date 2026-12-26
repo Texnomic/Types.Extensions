@@ -63,7 +63,7 @@ public static class ByteReadOnlySpanExtensions
         /// never negative; one byte <c>0xff</c> is 255.
         /// </summary>
         /// <exception cref="ArgumentException">The span is longer than 32 bytes.</exception>
-        public BigInteger ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).ToSignedBigInteger();
+        public Int256 ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).AsSigned();
 
         /// <summary>Decodes the span as an unsigned 32-bit integer via the 256-bit path.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);

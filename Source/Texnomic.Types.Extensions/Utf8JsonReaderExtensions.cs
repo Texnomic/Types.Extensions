@@ -71,7 +71,7 @@ public static class Utf8JsonReaderExtensions
         /// zero-extended. It accepts exactly what <c>GetHexUInt256</c> accepts.
         /// </summary>
         /// <exception cref="JsonException">The token is not a string or a property name, or the value is not a prefixed hexadecimal word of up to 64 digits.</exception>
-        public BigInteger GetHexInt256() => Reader.GetHexUInt256().ToSignedBigInteger();
+        public Int256 GetHexInt256() => Reader.GetHexUInt256().AsSigned();
 
         /// <summary>Reads the current token as an unsigned 64-bit integer.</summary>
         /// <exception cref="JsonException">The value cannot be read; the inner exception says why.</exception>
