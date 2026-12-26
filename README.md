@@ -93,11 +93,17 @@ string Decimal = Sum.ToString();                      // "-1000000000000000005"
 string Hex = Sum.AsHex();                             // 0x and 64 digits of two's complement
 ```
 
-Operators keep their .NET meaning, as on `long` and `Int128`: `+`, `-`, `*` wrap and throw `OverflowException` in a `checked` context; `/` and `%` truncate toward zero, throw on a zero divisor and on `MinValue / -1`; `>>` is arithmetic and `>>>` is logical. The named methods (`Add`, `Subtract`, `Multiply`, `Negate`, `Divide`, `Mod`, `ShiftLeft`, `ShiftRight`) follow the EVM and never throw. Everything else the EVM defines on a word (`AddMod`, `MulMod`, `Exp`, `SignExtend`, `GetByte`) is on `UInt256`; use `AsUnsigned()` to reach it.
+Operators keep their .NET meaning, as on `long` and `Int128`: `+`, `-`, `*` wrap and throw `OverflowException` in a `checked` context; `/` and `%` truncate toward zero, throw on a zero divisor and on `MinValue / -1`; `>>` is arithmetic and `>>>` is logical, with the count masked to 0..255. `Add`, `Subtract`, `Multiply` and `Negate` wrap in every context, and `Divide` and `Mod` are the EVM `SDIV` and `SMOD`; these six never throw. `Abs` throws for `MinValue`.
 
-The two types do not mix: `Signed + Unsigned` does not compile. A cast between them keeps the bits in an unchecked context and checks the value in a `checked` one, as a cast between `long` and `ulong` does.
+Everything else the EVM defines on a word is on `UInt256`, including the shifts whose count saturates. There are no named shifts on `Int256`, because an `int` converts to it and a `(count, value)` method would accept the two in either order:
 
-`ToString()` is decimal with a leading minus, not hex, because hex text of a negative number has no single reading. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `HexInt256JsonConverter` reads and writes the full `0x` word. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
+```csharp
+var Sar = UInt256.ShiftRightArithmetic(Count, Value.AsUnsigned()).AsSigned();   // EVM SAR: -1 for a negative value and a count of 256 or more
+```
+
+The two types do not mix: `Signed + Unsigned` does not compile. Every explicit cast out of `Int256` (to `UInt256`, to `long`, `int`, `ulong`, `decimal` and the rest) checks the value in any context and throws `OverflowException` when it does not fit, as casts from `BigInteger` do. `AsUnsigned()` and `AsSigned()` reinterpret the bits; `ToInt32()`, `ToInt64()` and `ToInt128()` keep the low bits.
+
+Text is formatted and parsed with the invariant culture unless a provider is passed; this now holds for `UInt256` too. `ToString()` is decimal with a leading minus, not hex, because hex text of a negative number has no single reading. `Parse` takes decimal, or a `0x` word of up to 64 digits, zero-extended when short. `HexInt256JsonConverter` reads and writes the full `0x` word. See [`docs/decisions/0003-int256.md`](docs/decisions/0003-int256.md).
 
 ### Fixed-width hex (preserves leading zeros)
 
