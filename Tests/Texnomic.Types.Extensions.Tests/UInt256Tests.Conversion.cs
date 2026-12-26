@@ -361,4 +361,11 @@ public sealed partial class UInt256Tests
 
         Assert.Equal(Word(SignBit + 1), Value);
     }
+
+    [Fact(DisplayName = "The Struct Is Exactly 32 Bytes.")]
+    public void StructSize()
+    {
+        // Assert: four 64-bit limbs and nothing else, so arrays and spans of words are dense.
+        Assert.Equal(32, System.Runtime.CompilerServices.Unsafe.SizeOf<UInt256>());
+    }
 }
