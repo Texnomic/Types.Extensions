@@ -27,8 +27,13 @@ public static class ByteArrayExtensions
         /// <summary>Decodes the buffer as an unsigned integer of any length.</summary>
         public BigInteger ToBigInteger(bool IsBigEndian = true) => new(Bytes, true, IsBigEndian);
 
-        /// <summary>Decodes the buffer as a signed 256-bit big integer.</summary>
-        public BigInteger ToInt256(bool IsBigEndian = true) => new(Bytes, false, IsBigEndian);
+        /// <summary>
+        /// Decodes the buffer as one signed 256-bit word in two's complement: the sign is bit 255
+        /// of the full word. A buffer shorter than 32 bytes is zero-extended first, so it is
+        /// never negative; one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="ArgumentException">The buffer is longer than 32 bytes.</exception>
+        public BigInteger ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).ToSignedBigInteger();
 
         /// <summary>Decodes the buffer as an unsigned 32-bit integer.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
@@ -37,7 +42,7 @@ public static class ByteArrayExtensions
         public int ToInt32(bool IsBigEndian = true) => (int)Bytes.ToBigInteger(IsBigEndian);
 
         /// <summary>Decodes the buffer as a signed 64-bit integer.</summary>
-        public long ToInt64(bool IsBigEndian = true) => (long)Bytes.ToInt256(IsBigEndian);
+        public long ToInt64(bool IsBigEndian = true) => (long)new BigInteger(Bytes, false, IsBigEndian);
 
         /// <summary>Decodes the buffer as an unsigned 64-bit integer.</summary>
         public ulong ToUInt64(bool IsBigEndian = true) => (ulong)Bytes.ToBigInteger(IsBigEndian);

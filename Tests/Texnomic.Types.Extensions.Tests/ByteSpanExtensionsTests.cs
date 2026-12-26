@@ -76,4 +76,43 @@ public sealed class ByteSpanExtensionsTests
 
         Assert.Equal(Second, Skipped);
     }
+
+    [Theory(DisplayName = "ToInt256 Takes The Sign From Bit 255 Of The Full Word Of A Span.")]
+    [InlineData("ff", "255")]
+    [InlineData("80", "128")]
+    [InlineData("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "57896044618658097711785492504343953926634992332820282019728792003956564819967")]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1")]
+    [InlineData("fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff9", "-7")]
+    public void ToInt256FullWidth(string Hex, string Expected)
+    {
+        // Arrange: a short input is zero-extended, so one byte 0xff is 255 and not -1.
+        Span<byte> Bytes = Convert.FromHexString(Hex);
+
+        // Act
+        var Value = Bytes.ToInt256();
+
+        // Assert
+        Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value);
+    }
+
+    [Fact(DisplayName = "ToInt256 Rejects More Than 32 Bytes Of A Span.")]
+    public void ToInt256Long()
+    {
+        // Arrange
+        var Bytes = new byte[33];
+
+        // Assert
+        Assert.Throws<ArgumentException>(() => ((Span<byte>)Bytes).ToInt256());
+    }
+
+    [Fact(DisplayName = "Pinned: ToInt32 On A Span Reads The Bytes As Signed At Their Own Length.")]
+    public void ToInt32Signed()
+    {
+        // Arrange: left unchanged on purpose; see docs/decisions/0002-uint256-helpers.md.
+        Span<byte> Short = [0xff];
+
+        // Assert
+        Assert.Equal(-1, Short.ToInt32());
+    }
 }

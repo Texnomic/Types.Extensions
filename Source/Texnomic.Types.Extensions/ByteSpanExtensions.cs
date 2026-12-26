@@ -31,14 +31,19 @@ public static class ByteSpanExtensionsExtensions
         /// <summary>Decodes the span as an unsigned integer of any length.</summary>
         public BigInteger ToBigInteger(bool IsBigEndian = true) => new(Bytes, true, IsBigEndian);
 
-        /// <summary>Decodes the span as a signed 256-bit big integer.</summary>
-        public BigInteger ToInt256(bool IsBigEndian = true) => new(Bytes, false, IsBigEndian);
+        /// <summary>
+        /// Decodes the span as one signed 256-bit word in two's complement: the sign is bit 255
+        /// of the full word. A span shorter than 32 bytes is zero-extended first, so it is
+        /// never negative; one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="ArgumentException">The span is longer than 32 bytes.</exception>
+        public BigInteger ToInt256(bool IsBigEndian = true) => Bytes.ToUInt256(IsBigEndian).ToSignedBigInteger();
 
         /// <summary>Decodes the span as an unsigned 32-bit integer via the 256-bit path.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
 
         /// <summary>Decodes the span as a signed 32-bit integer via the 256-bit path.</summary>
-        public int ToInt32(bool IsBigEndian = true) => (int)Bytes.ToInt256(IsBigEndian);
+        public int ToInt32(bool IsBigEndian = true) => (int)new BigInteger(Bytes, false, IsBigEndian);
 
         /// <summary>Formats the span as a lowercase hexadecimal string, optionally prefixed with <c>0x</c>.</summary>
         public string AsHex(bool Prefixed = true)

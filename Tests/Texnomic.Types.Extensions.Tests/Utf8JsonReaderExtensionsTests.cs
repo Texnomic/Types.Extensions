@@ -114,4 +114,21 @@ public sealed class Utf8JsonReaderExtensionsTests
 
         return Reader.GetHexUInt256();
     }
+
+    [Theory(DisplayName = "GetHexInt256 Takes The Sign From Bit 255 Of The Full Word.")]
+    [InlineData("\"0xff\"", "255")]
+    [InlineData("\"0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff\"", "-1")]
+    public void GetHexInt256FullWidth(string Json, string Expected)
+    {
+        // Arrange
+        var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
+
+        Reader.Read();
+
+        // Act
+        var Value = Reader.GetHexInt256();
+
+        // Assert
+        Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value);
+    }
 }
