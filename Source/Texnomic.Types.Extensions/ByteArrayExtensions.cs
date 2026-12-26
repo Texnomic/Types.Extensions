@@ -38,11 +38,23 @@ public static class ByteArrayExtensions
         /// <summary>Decodes the buffer as an unsigned 32-bit integer.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
 
-        /// <summary>Decodes the buffer as a signed 32-bit integer.</summary>
-        public int ToInt32(bool IsBigEndian = true) => (int)Bytes.ToBigInteger(IsBigEndian);
+        /// <summary>
+        /// Decodes the buffer as a signed 32-bit integer.
+        /// A buffer of exactly 4 bytes, the width of the result, or of exactly 32 bytes, an ABI
+        /// word, is two's complement and may be negative. Any other length is an unsigned
+        /// value, zero-extended: one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="OverflowException">The value does not fit in <see cref="int"/>.</exception>
+        public int ToInt32(bool IsBigEndian = true) => Bytes.AsReadOnlySpan().ToInt32(IsBigEndian);
 
-        /// <summary>Decodes the buffer as a signed 64-bit integer.</summary>
-        public long ToInt64(bool IsBigEndian = true) => (long)new BigInteger(Bytes, false, IsBigEndian);
+        /// <summary>
+        /// Decodes the buffer as a signed 64-bit integer.
+        /// A buffer of exactly 8 bytes, the width of the result, or of exactly 32 bytes, an ABI
+        /// word, is two's complement and may be negative. Any other length is an unsigned
+        /// value, zero-extended: one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="OverflowException">The value does not fit in <see cref="long"/>.</exception>
+        public long ToInt64(bool IsBigEndian = true) => Bytes.AsReadOnlySpan().ToInt64(IsBigEndian);
 
         /// <summary>Decodes the buffer as an unsigned 64-bit integer.</summary>
         public ulong ToUInt64(bool IsBigEndian = true) => (ulong)Bytes.ToBigInteger(IsBigEndian);

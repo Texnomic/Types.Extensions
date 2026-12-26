@@ -42,8 +42,30 @@ public static class ByteSpanExtensionsExtensions
         /// <summary>Decodes the span as an unsigned 32-bit integer via the 256-bit path.</summary>
         public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
 
-        /// <summary>Decodes the span as a signed 32-bit integer via the 256-bit path.</summary>
-        public int ToInt32(bool IsBigEndian = true) => (int)new BigInteger(Bytes, false, IsBigEndian);
+        /// <summary>
+        /// Decodes the span as a signed 32-bit integer.
+        /// A span of exactly 4 bytes, the width of the result, or of exactly 32 bytes, an ABI
+        /// word, is two's complement and may be negative. Any other length is an unsigned
+        /// value, zero-extended: one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="OverflowException">The value does not fit in <see cref="int"/>.</exception>
+        public int ToInt32(bool IsBigEndian = true) => ((ReadOnlySpan<byte>)Bytes).ToInt32(IsBigEndian);
+
+        /// <summary>
+        /// Decodes the span as a signed 64-bit integer.
+        /// A span of exactly 8 bytes, the width of the result, or of exactly 32 bytes, an ABI
+        /// word, is two's complement and may be negative. Any other length is an unsigned
+        /// value, zero-extended: one byte <c>0xff</c> is 255.
+        /// </summary>
+        /// <exception cref="OverflowException">The value does not fit in <see cref="long"/>.</exception>
+        public long ToInt64(bool IsBigEndian = true) => ((ReadOnlySpan<byte>)Bytes).ToInt64(IsBigEndian);
+
+        /// <summary>Decodes the span as an unsigned 64-bit integer; the bytes are an unsigned value of any length.</summary>
+        /// <exception cref="OverflowException">The value does not fit in <see cref="ulong"/>.</exception>
+        public ulong ToUInt64(bool IsBigEndian = true) => (ulong)Bytes.ToBigInteger(IsBigEndian);
+
+        /// <summary>Interprets the span as a boolean: any non-zero value of any length is <c>true</c>.</summary>
+        public bool ToBool(bool IsBigEndian = true) => Bytes.ToBigInteger(IsBigEndian) > 0;
 
         /// <summary>Formats the span as a lowercase hexadecimal string, optionally prefixed with <c>0x</c>.</summary>
         public string AsHex(bool Prefixed = true)
