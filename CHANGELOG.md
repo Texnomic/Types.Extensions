@@ -6,6 +6,15 @@ project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- `UInt256`: a `readonly struct` of four `ulong` limbs for the Ethereum Virtual Machine word. No arithmetic member allocates.
+  - Implements `IBinaryInteger<UInt256>`, `IUnsignedNumber<UInt256>` and `IMinMaxValue<UInt256>`. Operators keep their .NET meaning: `+`, `-`, `*` wrap modulo 2^256 and throw `OverflowException` in a `checked` context, `/` and `%` throw on a zero divisor, shift operators use the count modulo 256.
+  - EVM opcode semantics as named methods: `Add`, `Subtract`, `Multiply`, `Divide` and `Mod` (zero divisor gives zero), `SignedDivide`, `SignedMod`, `AddMod`, `MulMod` (full-width intermediate), `Exp`, `SignExtend` (`int` index first), `ShiftLeft`, `ShiftRight`, `ShiftRightArithmetic` (`int` shift first, saturating at 256), `And`, `Or`, `Xor`, `Not`, `GetByte`, `SignedLessThan`, `SignedGreaterThan`, `IsZero`.
+  - Conversions: big-endian bytes (`new UInt256(ReadOnlySpan<byte>)`, `ToBytes`, `TryWriteBytes`), `ulong`, `UInt128`, `BigInteger`; `ToInt32Saturating` for counts popped from the stack; `ToString` gives `0x`-prefixed lowercase hex; `Parse` / `TryParse` read decimal, and hex when the text starts with `0x`; narrowing casts to `ulong` and `UInt128` truncate, or throw in a `checked` context.
+- Tests for `UInt256`: edge values for every operation, hand-computed EVM cases, and seeded random comparison against `BigInteger`.
+- `UInt256Benchmarks`: `UInt256` against `BigInteger` for add, multiply, divide, mulmod, exp, shifts and byte conversion.
+- `docs/decisions/0001-uint256.md`.
+
 ### Changed
 - Targets `net11.0`; `global.json` pins SDK 11.0.100.
 - `Microsoft.SourceLink.GitHub` moves to 11.0.101: 10.0.300 brought in a `Microsoft.Build.Tasks.Git` with a known moderate advisory (GHSA-23fw-v26w-5fgq), which fails the build with warnings as errors.
