@@ -54,6 +54,7 @@ The next version is intended to be **2.0.0**, because of the breaking changes be
 - `Int256Benchmarks`: `Int256` against `BigInteger` for add, multiply, divide and compare.
 - `docs/decisions/0003-int256.md`.
 - `BigInteger.ToInt256Bytes`, `TryWriteInt256Bytes` and `AsInt256Hex`: a signed value as exactly 32 bytes (or 64 hex digits) of two's complement, the write side of `ToInt256`. The pair round-trips every value from -2^255 to 2^255 - 1; a value outside that range throws `OverflowException`. `ToBytes`, `TryWriteBytes` and `AsPaddedHex` are unchanged.
+- `UInt256` and `Int256` work as JSON dictionary keys through `HexUInt256JsonConverter` and `HexInt256JsonConverter`. A key is read and written exactly as a value is: `0x`-prefixed hex, strict on read. A decimal property name is rejected with `JsonException`.
 - `ToBigInteger` on `byte[]`, `ReadOnlySpan<byte>` and `Span<byte>`: an unsigned integer of any length. The `BigDecimal` helpers and `HexBigIntegerJsonConverter` use it and stay unbounded.
 - `UInt256.MulDiv` and `UInt256.MulDivRoundingUp`: `Left * Right / Denominator` on the full 512-bit product. They throw `DivideByZeroException` on a zero denominator and `OverflowException` when the quotient does not fit.
 - `HexUInt256JsonConverter`: reads and writes `UInt256` as a JSON-RPC quantity. Every malformed or out-of-range value is a `JsonException`.

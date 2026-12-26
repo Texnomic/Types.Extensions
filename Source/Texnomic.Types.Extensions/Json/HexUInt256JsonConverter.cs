@@ -14,8 +14,11 @@ namespace Texnomic.Types.Extensions.Json;
 /// with the cause as its inner exception.
 /// </para>
 /// <para>
-/// Only values are supported. Using <see cref="UInt256"/> as a dictionary key is not, because
-/// the key format (hexadecimal or decimal) differs between callers and has not been decided.
+/// A <see cref="UInt256"/> dictionary key follows the same rule and has the same written form
+/// as a value: the property name must start with <c>0x</c> or <c>0X</c> and is written as
+/// <c>0x</c>-prefixed lowercase hexadecimal with no leading zeros. A decimal name is rejected
+/// and not guessed at: an unprefixed name made only of decimal digits could as well be a
+/// hexadecimal word, and reading it as decimal would return a wrong key silently.
 /// </para>
 /// </remarks>
 /// <example>
@@ -38,4 +41,12 @@ public sealed class HexUInt256JsonConverter : JsonConverter<UInt256>
     /// <inheritdoc />
     public override void Write(Utf8JsonWriter writer, UInt256 value, JsonSerializerOptions options)
         => writer.WriteStringValue(value.ToString());
+
+    /// <inheritdoc />
+    public override UInt256 ReadAsPropertyName(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.GetHexUInt256();
+
+    /// <inheritdoc />
+    public override void WriteAsPropertyName(Utf8JsonWriter writer, UInt256 value, JsonSerializerOptions options)
+        => writer.WritePropertyName(value.ToString());
 }
