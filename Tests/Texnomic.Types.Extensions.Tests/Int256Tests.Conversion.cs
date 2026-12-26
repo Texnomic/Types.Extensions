@@ -1,0 +1,635 @@
+namespace Texnomic.Types.Extensions.Tests;
+
+public sealed partial class Int256Tests
+{
+    private static readonly string AllOnes = new('f', 64);
+
+    [Fact(DisplayName = "The Constants Are 0, 1, -1, -2^255 And 2^255 - 1.")]
+    public void Constants()
+    {
+        Assert.Equal(BigInteger.Zero, Read(Int256.Zero));
+
+        Assert.Equal(BigInteger.One, Read(Int256.One));
+
+        Assert.Equal(BigInteger.MinusOne, Read(Int256.NegativeOne));
+
+        Assert.Equal(Min, Read(Int256.MinValue));
+
+        Assert.Equal(Max, Read(Int256.MaxValue));
+
+        Assert.Equal(default, Int256.Zero);
+
+        Assert.Equal(32, Int256.Size);
+
+        Assert.Equal(32, Unsafe.SizeOf<Int256>());
+    }
+
+    [Theory(DisplayName = "Signed Built-In Integers Widen With Their Sign.")]
+    [InlineData(0L)]
+    [InlineData(1L)]
+    [InlineData(-1L)]
+    [InlineData(int.MinValue)]
+    [InlineData(int.MaxValue)]
+    [InlineData(long.MinValue)]
+    [InlineData(long.MaxValue)]
+    public void WidenSigned(long Number)
+    {
+        // Act
+        Int256 Implicit = Number;
+
+        Int256 FromWide = (Int128)Number;
+
+        // Assert
+        Assert.Equal(Number, Read(Implicit));
+
+        Assert.Equal(Number, Read(new Int256(Number)));
+
+        Assert.Equal(Number, Read(Int256.FromInt64(Number)));
+
+        Assert.Equal(Number, Read(FromWide));
+
+        Assert.Equal(Number, Read(Int256.FromInt128(Number)));
+    }
+
+    [Fact(DisplayName = "Int128 Widens With Its Sign At Both Ends Of Its Range.")]
+    public void WidenInt128()
+    {
+        // Act
+        Int256 Smallest = Int128.MinValue;
+
+        Int256 Largest = Int128.MaxValue;
+
+        // Assert
+        Assert.Equal(-(BigInteger.One << 127), Read(Smallest));
+
+        Assert.Equal((BigInteger.One << 127) - 1, Read(Largest));
+
+        Assert.Equal(-(BigInteger.One << 127), Read(new Int256(Int128.MinValue)));
+    }
+
+    [Fact(DisplayName = "Narrowing Casts Truncate When Unchecked And Throw Outside The Target Range When Checked.")]
+    public void NarrowingCasts()
+    {
+        // Arrange
+        var Random = new Random(3101);
+
+        List<BigInteger> Numbers = [.. Edges, int.MinValue, int.MaxValue, long.MinValue, long.MaxValue, (BigInteger)int.MaxValue + 1, (BigInteger)int.MinValue - 1, (BigInteger)long.MaxValue + 1, (BigInteger)long.MinValue - 1];
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+            Numbers.Add(NextOperand(Random));
+
+        foreach (var Number in Numbers)
+        {
+            var Value = Make(Number);
+
+            var Unsigned = Number.Sign < 0
+                ? Number + Modulus
+                : Number;
+
+            // Assert: unchecked keeps the low bits.
+            var Low32 = unchecked((int)(uint)(Unsigned & uint.MaxValue));
+
+            var Low64 = unchecked((long)(ulong)(Unsigned & ulong.MaxValue));
+
+            var Low128 = unchecked((Int128)(UInt128)(Unsigned & (BigInteger)UInt128.MaxValue));
+
+            if (unchecked((int)Value) != Low32 || Value.ToInt32() != Low32)
+                Assert.Fail($"(int){Number} did not keep the low 32 bits.");
+
+            if (unchecked((long)Value) != Low64 || Value.ToInt64() != Low64)
+                Assert.Fail($"(long){Number} did not keep the low 64 bits.");
+
+            if (unchecked((Int128)Value) != Low128 || Value.ToInt128() != Low128)
+                Assert.Fail($"(Int128){Number} did not keep the low 128 bits.");
+
+            // Assert: checked gives the value or throws.
+            AssertChecked(Number, int.MinValue, int.MaxValue, () => checked((int)Value));
+
+            AssertChecked(Number, long.MinValue, long.MaxValue, () => checked((long)Value));
+
+            AssertChecked(Number, Int128.MinValue, Int128.MaxValue, () => (BigInteger)checked((Int128)Value));
+        }
+    }
+
+    [Fact(DisplayName = "A Cast Between The Signed And Unsigned Word Keeps The Bits When Unchecked And Checks The Value When Checked.")]
+    public void SignedUnsignedCasts()
+    {
+        foreach (var Number in Edges)
+        {
+            // Arrange
+            var Value = Make(Number);
+
+            var Unsigned = Number.Sign < 0
+                ? Number + Modulus
+                : Number;
+
+            var Word = UInt256.FromBigInteger(Unsigned);
+
+            // Assert: the same bits either way.
+            Assert.Equal(Word, unchecked((UInt256)Value));
+
+            Assert.Equal(Word, Value.AsUnsigned());
+
+            Assert.Equal(Value, unchecked((Int256)Word));
+
+            Assert.Equal(Value, Word.AsSigned());
+
+            Assert.Equal(Value.ToBytes(), Word.ToBytes());
+
+            // Assert: by value when checked.
+            if (Number.Sign < 0)
+            {
+                Assert.Throws<OverflowException>(() => checked((UInt256)Value));
+
+                Assert.Throws<OverflowException>(() => checked((Int256)Word));
+            }
+            else
+            {
+                Assert.Equal(Word, checked((UInt256)Value));
+
+                Assert.Equal(Value, checked((Int256)Word));
+            }
+        }
+    }
+
+    [Fact(DisplayName = "BigInteger Converts Both Ways And Out-Of-Range Values Throw In Any Context.")]
+    public void BigIntegerConversions()
+    {
+        foreach (var Number in Edges)
+        {
+            // Act
+            BigInteger Implicit = Make(Number);
+
+            // Assert
+            Assert.Equal(Number, Implicit);
+
+            Assert.Equal(Number, Make(Number).ToBigInteger());
+
+            Assert.Equal(Make(Number), (Int256)Number);
+
+            Assert.Equal(Make(Number), Int256.FromBigInteger(Number));
+        }
+
+        Assert.Throws<OverflowException>(() => unchecked((Int256)(Max + 1)));
+
+        Assert.Throws<OverflowException>(() => unchecked((Int256)(Min - 1)));
+
+        Assert.Throws<OverflowException>(() => Int256.FromBigInteger(Modulus - 1));
+
+        Assert.Throws<OverflowException>(() => Int256.FromBigInteger(-Modulus));
+    }
+
+    [Fact(DisplayName = "FromBigInteger Round-Trips Random Values Of Every Length.")]
+    public void BigIntegerRandomRoundTrip()
+    {
+        // Arrange
+        var Random = new Random(3201);
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+        {
+            var Number = NextOperand(Random);
+
+            // Assert
+            AssertEqual(Number, Int256.FromBigInteger(Number), $"FromBigInteger({Number})");
+
+            if (Make(Number).ToBigInteger() != Number)
+                Assert.Fail($"ToBigInteger of {Number} did not round-trip.");
+        }
+    }
+
+    [Theory(DisplayName = "The Byte Constructor Reads A Big-Endian Word And Zero-Extends Shorter Input.")]
+    [InlineData("", "0")]
+    [InlineData("00", "0")]
+    [InlineData("01", "1")]
+    [InlineData("ff", "255")]
+    [InlineData("80", "128")]
+    [InlineData("ffff", "65535")]
+    [InlineData("00000000000000000000000000000000000000000000000000000000000000ff", "255")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff80", "-128")]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "57896044618658097711785492504343953926634992332820282019728792003956564819967")]
+    [InlineData("ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "452312848583266388373324160190187140051835877600158453279131187530910662655")]
+    public void ByteConstructor(string Hex, string Expected)
+    {
+        // Arrange
+        var Bytes = Convert.FromHexString(Hex);
+
+        // Act
+        var Value = new Int256(Bytes);
+
+        // Assert
+        Assert.Equal(BigInteger.Parse(Expected, CultureInfo.InvariantCulture), Value.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "The Byte Constructor Rejects More Than 32 Bytes.")]
+    public void ByteConstructorTooLong()
+    {
+        Assert.Throws<ArgumentException>(() => new Int256(new byte[33]));
+    }
+
+    [Fact(DisplayName = "ToBytes And The Writers Emit 32 Bytes Of Two's Complement In Both Byte Orders.")]
+    public void ByteWriters()
+    {
+        foreach (var Number in Edges)
+        {
+            // Arrange
+            var Value = Make(Number);
+
+            var Expected = new byte[32];
+
+            Array.Fill(Expected, Number.Sign < 0 ? (byte)0xff : (byte)0x00);
+
+            var Minimal = Number.ToByteArray(isUnsigned: false, isBigEndian: true);
+
+            Minimal.CopyTo(Expected, 32 - Minimal.Length);
+
+            var Big = new byte[34];
+
+            var Little = new byte[34];
+
+            // Act
+            var WroteBytes = Value.TryWriteBytes(Big, out var BytesWritten);
+
+            var WroteBig = Value.TryWriteBigEndian(Big, out var BigWritten);
+
+            var WroteLittle = Value.TryWriteLittleEndian(Little, out var LittleWritten);
+
+            // Assert
+            Assert.Equal(Expected, Value.ToBytes());
+
+            Assert.True(WroteBytes && WroteBig && WroteLittle);
+
+            Assert.Equal([32, 32, 32], (int[])[BytesWritten, BigWritten, LittleWritten]);
+
+            Assert.Equal(Expected, Big[..32]);
+
+            Assert.Equal(Expected.Reverse(), Little[..32]);
+
+            Assert.Equal(Value, new Int256(Value.ToBytes()));
+
+            Assert.Equal(32, Value.GetByteCount());
+        }
+    }
+
+    [Fact(DisplayName = "The Writers Refuse A Buffer Shorter Than 32 Bytes.")]
+    public void ByteWritersShortBuffer()
+    {
+        // Arrange
+        var Short = new byte[31];
+
+        // Assert
+        Assert.False(Int256.NegativeOne.TryWriteBytes(Short, out var First));
+
+        Assert.False(Int256.NegativeOne.TryWriteBigEndian(Short, out var Second));
+
+        Assert.False(Int256.NegativeOne.TryWriteLittleEndian(Short, out var Third));
+
+        Assert.Equal(0, First + Second + Third);
+
+        Assert.Equal(new byte[31], Short);
+    }
+
+    [Theory(DisplayName = "TryReadBigEndian And TryReadLittleEndian Read An Integer At Its Own Length And Reject What Does Not Fit.")]
+    [InlineData("", false, "0")]
+    [InlineData("ff", false, "-1")]
+    [InlineData("ff", true, "255")]
+    [InlineData("80", false, "-128")]
+    [InlineData("7f", false, "127")]
+    [InlineData("00ff", false, "255")]
+    [InlineData("ff8000000000000000000000000000000000000000000000000000000000000000", false, "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("007fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", true, "57896044618658097711785492504343953926634992332820282019728792003956564819967")]
+    [InlineData("008000000000000000000000000000000000000000000000000000000000000000", true, null)]
+    [InlineData("008000000000000000000000000000000000000000000000000000000000000000", false, null)]
+    [InlineData("8000000000000000000000000000000000000000000000000000000000000000", true, null)]
+    [InlineData("ff7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", false, null)]
+    [InlineData("01000000000000000000000000000000000000000000000000000000000000000000", true, null)]
+    public void TryReadVectors(string Hex, bool IsUnsigned, string Expected)
+    {
+        // Arrange
+        var BigEndian = Convert.FromHexString(Hex);
+
+        var LittleEndian = BigEndian.Reverse().ToArray();
+
+        // Act
+        var ReadBig = Int256.TryReadBigEndian(BigEndian, IsUnsigned, out var FromBig);
+
+        var ReadLittle = Int256.TryReadLittleEndian(LittleEndian, IsUnsigned, out var FromLittle);
+
+        // Assert
+        Assert.Equal(Expected is not null, ReadBig);
+
+        Assert.Equal(Expected is not null, ReadLittle);
+
+        var Number = Expected is null
+            ? BigInteger.Zero
+            : BigInteger.Parse(Expected, CultureInfo.InvariantCulture);
+
+        Assert.Equal(Number, FromBig.ToBigInteger());
+
+        Assert.Equal(Number, FromLittle.ToBigInteger());
+    }
+
+    [Fact(DisplayName = "TryReadBigEndian And TryReadLittleEndian Agree With BigInteger On Random Input Up To 40 Bytes.")]
+    public void TryReadRandom()
+    {
+        // Arrange
+        var Random = new Random(3301);
+
+        for (var Iteration = 0; Iteration < Iterations; Iteration++)
+        {
+            var Source = new byte[Random.Next(0, 41)];
+
+            Random.NextBytes(Source);
+
+            // Half the long inputs get a plain sign extension, so that some of them fit.
+            if (Source.Length > 32 && Random.Next(2) is 0)
+                Array.Fill(Source, Random.Next(2) is 0 ? (byte)0x00 : (byte)0xff, 0, Source.Length - 32);
+
+            var IsUnsigned = Random.Next(2) is 0;
+
+            var Number = new BigInteger(Source, IsUnsigned, isBigEndian: true);
+
+            var Reversed = Source.Reverse().ToArray();
+
+            // Act
+            var ReadBig = Int256.TryReadBigEndian(Source, IsUnsigned, out var FromBig);
+
+            var ReadLittle = Int256.TryReadLittleEndian(Reversed, IsUnsigned, out var FromLittle);
+
+            // Assert
+            var Expected = Fits(Number)
+                ? Number
+                : BigInteger.Zero;
+
+            if (ReadBig != Fits(Number) || ReadLittle != Fits(Number) || Read(FromBig) != Expected || Read(FromLittle) != Expected)
+                Assert.Fail($"TryRead of {Convert.ToHexString(Source)} (unsigned: {IsUnsigned}) disagrees with BigInteger {Number}.");
+        }
+    }
+
+    [Fact(DisplayName = "ToString Is Invariant Decimal With A Leading Minus And Parses Back.")]
+    public void DecimalText()
+    {
+        // Arrange
+        var Random = new Random(3401);
+
+        List<BigInteger> Numbers = [.. Edges];
+
+        for (var Iteration = 0; Iteration < 1000; Iteration++)
+            Numbers.Add(NextOperand(Random));
+
+        foreach (var Number in Numbers)
+        {
+            var Value = Make(Number);
+
+            var Expected = Number.ToString(CultureInfo.InvariantCulture);
+
+            // Act
+            var Text = Value.ToString();
+
+            var Parsed = Int256.Parse(Text, CultureInfo.InvariantCulture);
+
+            var TryParsed = Int256.TryParse(Text.AsSpan(), CultureInfo.InvariantCulture, out var Tried);
+
+            // Assert
+            if (Text != Expected || Parsed != Value || TryParsed is false || Tried != Value)
+                Assert.Fail($"{Number} printed as {Text} and did not round-trip.");
+
+            if (Value.ToString("D", CultureInfo.InvariantCulture) != Expected || Value.ToString(null, CultureInfo.InvariantCulture) != Expected || $"{Value}" != Number.ToString(CultureInfo.CurrentCulture))
+                Assert.Fail($"{Number} did not format as decimal through the format overloads.");
+        }
+    }
+
+    [Theory(DisplayName = "Parse Reads A 0x Word As Two's Complement, Zero-Extending A Short One.")]
+    [InlineData("0x0", "0")]
+    [InlineData("0xff", "255")]
+    [InlineData("0XFF", "255")]
+    [InlineData(" 0xff", "255")]
+    [InlineData("0x00000000000000000000000000000000000000000000000000000000000000ff", "255")]
+    [InlineData("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "-1")]
+    [InlineData("0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF80", "-128")]
+    [InlineData("0x8000000000000000000000000000000000000000000000000000000000000000", "-57896044618658097711785492504343953926634992332820282019728792003956564819968")]
+    [InlineData("0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "57896044618658097711785492504343953926634992332820282019728792003956564819967")]
+    [InlineData("0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "7237005577332262213973186563042994240829374041602535252466099000494570602495")]
+    public void HexText(string Text, string Expected)
+    {
+        // Arrange
+        var Number = BigInteger.Parse(Expected, CultureInfo.InvariantCulture);
+
+        // Act
+        var Parsed = Int256.Parse(Text, CultureInfo.InvariantCulture);
+
+        var TryParsed = Int256.TryParse(Text, CultureInfo.InvariantCulture, out var Tried);
+
+        // Assert
+        Assert.Equal(Number, Parsed.ToBigInteger());
+
+        Assert.True(TryParsed);
+
+        Assert.Equal(Parsed, Tried);
+    }
+
+    [Theory(DisplayName = "Parse Rejects Malformed Text With FormatException And Out-Of-Range Text With OverflowException.")]
+    [InlineData("", false)]
+    [InlineData("abc", false)]
+    [InlineData("0x", false)]
+    [InlineData("-0x1", false)]
+    [InlineData("0x-1", false)]
+    [InlineData("0xzz", false)]
+    [InlineData("1.5", false)]
+    [InlineData("--1", false)]
+    [InlineData("57896044618658097711785492504343953926634992332820282019728792003956564819968", true)]
+    [InlineData("-57896044618658097711785492504343953926634992332820282019728792003956564819969", true)]
+    [InlineData("0x10000000000000000000000000000000000000000000000000000000000000000", true)]
+    public void BadText(string Text, bool Overflows)
+    {
+        // Act
+        var Error = Record.Exception(() => Int256.Parse(Text, CultureInfo.InvariantCulture));
+
+        var TryParsed = Int256.TryParse(Text, CultureInfo.InvariantCulture, out var Tried);
+
+        // Assert
+        Assert.IsType(Overflows ? typeof(OverflowException) : typeof(FormatException), Error);
+
+        Assert.False(TryParsed);
+
+        Assert.Equal(Int256.Zero, Tried);
+    }
+
+    [Fact(DisplayName = "Parse And TryParse Handle Null As The Framework Does.")]
+    public void NullText()
+    {
+        Assert.Throws<ArgumentNullException>(() => Int256.Parse(null, CultureInfo.InvariantCulture));
+
+        Assert.Throws<ArgumentNullException>(() => Int256.Parse(null, NumberStyles.Integer, CultureInfo.InvariantCulture));
+
+        Assert.False(Int256.TryParse(null, CultureInfo.InvariantCulture, out _));
+
+        Assert.False(Int256.TryParse(null, NumberStyles.Integer, CultureInfo.InvariantCulture, out _));
+    }
+
+    [Fact(DisplayName = "AsHex And The Hex Formats Show The Two's Complement Word.")]
+    public void HexFormats()
+    {
+        // Arrange
+        Int256 MinusOne = -1;
+
+        Int256 TwoFiveFive = 255;
+
+        // Assert
+        Assert.Equal($"0x{AllOnes}", MinusOne.AsHex());
+
+        Assert.Equal(AllOnes, MinusOne.AsHex(Prefixed: false));
+
+        Assert.Equal($"0x{new string('0', 62)}ff", TwoFiveFive.AsHex());
+
+        Assert.Equal(AllOnes, MinusOne.ToString("x", CultureInfo.InvariantCulture));
+
+        Assert.Equal(AllOnes.ToUpperInvariant(), MinusOne.ToString("X", CultureInfo.InvariantCulture));
+
+        Assert.Equal("ff", TwoFiveFive.ToString("x", CultureInfo.InvariantCulture));
+
+        Assert.Equal("00ff", TwoFiveFive.ToString("x4", CultureInfo.InvariantCulture));
+
+        Assert.Equal(new string('1', 256), MinusOne.ToString("b", CultureInfo.InvariantCulture));
+
+        Assert.Equal("-1,000", ((Int256)(-1000)).ToString("N0", CultureInfo.InvariantCulture));
+
+        // Assert: the same digits as Int128 gives for the same small values, at its own width.
+        Assert.Equal(new string('f', 32), Int128.NegativeOne.ToString("x", CultureInfo.InvariantCulture));
+
+        foreach (var Number in Edges)
+        {
+            Assert.Equal(Number.AsInt256Hex(), Make(Number).AsHex());
+
+            Assert.Equal(Make(Number), Int256.Parse(Make(Number).AsHex(), CultureInfo.InvariantCulture));
+
+            Assert.Equal(Make(Number), Int256.Parse(Make(Number).AsHex(Prefixed: false), NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+        }
+    }
+
+    [Fact(DisplayName = "TryFormat Writes The Text Or Reports A Short Buffer.")]
+    public void TryFormat()
+    {
+        // Arrange
+        Int256 Value = -12345;
+
+        Span<char> Roomy = stackalloc char[16];
+
+        Span<char> Tight = stackalloc char[3];
+
+        // Act
+        var Wrote = Value.TryFormat(Roomy, out var CharsWritten, default, CultureInfo.InvariantCulture);
+
+        var Refused = Value.TryFormat(Tight, out var NotWritten, default, CultureInfo.InvariantCulture);
+
+        // Assert
+        Assert.True(Wrote);
+
+        Assert.Equal("-12345", Roomy[..CharsWritten].ToString());
+
+        Assert.False(Refused);
+
+        Assert.Equal(0, NotWritten);
+    }
+
+    [Fact(DisplayName = "Literals, Casts And Mixed Arithmetic Compile Without Ambiguity For Both Word Types.")]
+    public void LiteralsAndCasts()
+    {
+        // Arrange: every line here is a compile probe as much as a test.
+        var Count = 3;
+
+        var Wide = 4L;
+
+        byte Small = 5;
+
+        uint Medium = 6;
+
+        Int256 Signed = 5;
+
+        UInt256 Unsigned = 5;
+
+        // Act
+        Signed = -5;
+
+        Signed = Count;
+
+        Signed = Wide;
+
+        Signed = Small;
+
+        Signed = Medium;
+
+        Signed = (Int128)7;
+
+        Signed = (Int256)Count + 1;
+
+        Signed = Signed + Count - Wide * Small / Medium % 7;
+
+        Signed <<= 1;
+
+        Signed >>= 1;
+
+        Signed >>>= 1;
+
+        Unsigned = 7;
+
+        Unsigned = Small;
+
+        Unsigned = Medium;
+
+        Unsigned = (UInt256)Small + 1;
+
+        Unsigned += 1;
+
+        Unsigned = UInt256.ShiftLeft(Count, Unsigned);
+
+        var Mixed = Signed + (Int256)Unsigned;
+
+        var Back = (UInt256)Signed + Unsigned;
+
+        BigInteger Sum = Signed;
+
+        Sum += Unsigned;
+
+        // Assert
+        Assert.True(Signed < 0 || Signed >= 0);
+
+        Assert.True(Signed != 1 || Signed == 1);
+
+        Assert.True(Unsigned > 0);
+
+        Assert.Equal(Mixed.AsUnsigned(), Back);
+
+        Assert.Equal((BigInteger)Signed + Unsigned, Sum);
+
+        Assert.Equal(-1, (int)Int256.NegativeOne);
+
+        Assert.Equal(-1L, (long)Int256.NegativeOne);
+
+        Assert.Equal((short)-1, (short)Int256.NegativeOne);
+
+        Assert.Equal(uint.MaxValue, unchecked((uint)Int256.NegativeOne));
+    }
+
+    private static void AssertChecked(BigInteger Number, BigInteger Lowest, BigInteger Highest, Func<BigInteger> Narrow)
+    {
+        if (Number >= Lowest && Number <= Highest)
+        {
+            if (Narrow() != Number)
+                Assert.Fail($"The checked narrowing of {Number} changed its value.");
+
+            return;
+        }
+
+        try
+        {
+            var Result = Narrow();
+
+            Assert.Fail($"The checked narrowing of {Number} gave {Result} and did not throw.");
+        }
+        catch (OverflowException)
+        {
+        }
+    }
+}
