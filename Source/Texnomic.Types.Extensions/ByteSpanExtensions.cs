@@ -7,12 +7,16 @@ public static class ByteSpanExtensionsExtensions
 {
     extension(Span<byte> Bytes)
     {
-        /// <summary>Decodes the span as a packed sequence of 32-byte unsigned 256-bit integers.</summary>
-        public BigInteger[] ToUInt256Array(bool IsBigEndian = true)
+        /// <summary>Decodes the span as a packed sequence of 32-byte words.</summary>
+        /// <exception cref="ArgumentException">The length is not a multiple of 32 bytes.</exception>
+        public UInt256[] ToUInt256Array(bool IsBigEndian = true)
         {
+            if (Bytes.Length % UInt256.Size is not 0)
+                throw new ArgumentException($"A Sequence Of Words Takes A Multiple Of {UInt256.Size} Bytes, Got {Bytes.Length}.");
+
             var Length = Bytes.Length / 32;
 
-            var Result = new BigInteger[Length];
+            var Result = new UInt256[Length];
 
             for (var Count = 0; Count < Length; Count++)
             {
@@ -22,20 +26,31 @@ public static class ByteSpanExtensionsExtensions
             return Result;
         }
 
-        /// <summary>Returns the 32-byte word at byte offset <paramref name="Index"/>.</summary>
-        public Span<byte> TakeWord(int Index = 0) => Bytes.Skip(Index).Take(32);
+        /// <summary>
+        /// Returns the 32-byte word at word position <paramref name="Index"/>: bytes
+        /// <c>Index * 32</c> to <c>Index * 32 + 31</c>. The index counts words, as
+        /// <c>SkipWord</c> counts them; before version 2.0.0 it was a byte offset.
+        /// </summary>
+        public Span<byte> TakeWord(int Index = 0) => Bytes.Skip(Index * 32).Take(32);
 
         /// <summary>Skips the first <paramref name="Count"/> 32-byte words.</summary>
         public Span<byte> SkipWord(int Count = 1) => Bytes.Skip(Count * 32);
 
-        /// <summary>Decodes the span as a single unsigned 256-bit big integer.</summary>
-        public BigInteger ToUInt256(bool IsBigEndian = true) => new(Bytes, true, IsBigEndian);
+        /// <summary>
+        /// Decodes the span as one unsigned 256-bit word. A span shorter than 32 bytes is
+        /// zero-extended.
+        /// </summary>
+        /// <exception cref="ArgumentException">The span is longer than 32 bytes. Use <c>ToBigInteger</c> for longer values.</exception>
+        public UInt256 ToUInt256(bool IsBigEndian = true) => ((ReadOnlySpan<byte>)Bytes).ToUInt256(IsBigEndian);
+
+        /// <summary>Decodes the span as an unsigned integer of any length.</summary>
+        public BigInteger ToBigInteger(bool IsBigEndian = true) => new(Bytes, true, IsBigEndian);
 
         /// <summary>Decodes the span as a signed 256-bit big integer.</summary>
         public BigInteger ToInt256(bool IsBigEndian = true) => new(Bytes, false, IsBigEndian);
 
         /// <summary>Decodes the span as an unsigned 32-bit integer via the 256-bit path.</summary>
-        public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToUInt256(IsBigEndian);
+        public uint ToUInt32(bool IsBigEndian = true) => (uint)Bytes.ToBigInteger(IsBigEndian);
 
         /// <summary>Decodes the span as a signed 32-bit integer via the 256-bit path.</summary>
         public int ToInt32(bool IsBigEndian = true) => (int)Bytes.ToInt256(IsBigEndian);

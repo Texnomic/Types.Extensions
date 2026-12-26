@@ -21,10 +21,32 @@ public static class StringReadOnlySpanExtensions
     extension(ReadOnlySpan<char> Value)
     {
         /// <summary>Parses the <c>0x</c>-prefixed hex span into a <see cref="BigDecimal"/> via the unsigned 256-bit path.</summary>
-        public BigDecimal HexToBigDecimal() => Value.HexToBytes().ToUInt256();
+        public BigDecimal HexToBigDecimal() => Value.HexToBytes().ToBigInteger();
 
-        /// <summary>Parses the <c>0x</c>-prefixed hex span into an unsigned 256-bit integer.</summary>
-        public BigInteger HexToUInt256() => Value.HexToBytes().ToUInt256();
+        /// <summary>
+        /// Parses the <c>0x</c>-prefixed hex span into an unsigned 256-bit word. The digits are
+        /// read directly: nothing is allocated and the input is not modified, whatever its length.
+        /// </summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
+        /// <exception cref="FormatException">A character after the prefix is not a hexadecimal digit.</exception>
+        public UInt256 HexToUInt256()
+        {
+            var Digits = Value[2..];
+
+            if (Digits.Length > UInt256.Size * 2)
+                throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits, Got {Digits.Length}.");
+
+            Span<ulong> Limbs = stackalloc ulong[4];
+
+            Limbs.Clear();
+
+            // The last digit is the least significant nibble: digit N from the end lands in
+            // limb N / 16, shifted by (N % 16) * 4 bits.
+            for (var Position = 0; Position < Digits.Length; Position++)
+                Limbs[Position >> 4] |= HexDigit(Digits[Digits.Length - 1 - Position]) << ((Position & 15) * 4);
+
+            return new UInt256(Limbs[0], Limbs[1], Limbs[2], Limbs[3]);
+        }
 
         /// <summary>Parses the <c>0x</c>-prefixed hex span into a signed 256-bit integer (two's-complement).</summary>
         public BigInteger HexToInt256() => Value.HexToBytes().ToInt256();
@@ -53,6 +75,15 @@ public static class StringReadOnlySpanExtensions
             return Convert.FromHexString(Value);
         }
     }
+
+    private static ulong HexDigit(char Digit)
+        => Digit switch
+        {
+            >= '0' and <= '9' => (ulong)(Digit - '0'),
+            >= 'a' and <= 'f' => (ulong)(Digit - 'a' + 10),
+            >= 'A' and <= 'F' => (ulong)(Digit - 'A' + 10),
+            _ => throw new FormatException($"The Character '{Digit}' Is Not A Hexadecimal Digit."),
+        };
 
     /// <summary>
     /// Pads an odd-length hex payload by overwriting the first character of the supplied span
