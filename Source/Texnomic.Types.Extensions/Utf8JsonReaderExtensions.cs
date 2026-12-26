@@ -10,14 +10,16 @@ public static class Utf8JsonReaderExtensions
     extension(Utf8JsonReader Reader)
     {
         /// <summary>Reads the current token as a hex string and returns a <see cref="BigDecimal"/>.</summary>
-        public BigDecimal GetHexBigDecimal() => Reader.GetHexBytes().ToUInt256().ToBigDecimal();
+        public BigDecimal GetHexBigDecimal() => Reader.GetHexBytes().ToBigInteger().ToBigDecimal();
 
         /// <summary>Reads the current token as a hex string and scales it by <paramref name="Denominator"/>.</summary>
         /// <param name="Denominator">The denominator applied during conversion.</param>
-        public BigDecimal GetHexBigDecimal(BigInteger Denominator) => Reader.GetHexBytes().ToUInt256().ToBigDecimal(Denominator);
+        public BigDecimal GetHexBigDecimal(BigInteger Denominator) => Reader.GetHexBytes().ToBigInteger().ToBigDecimal(Denominator);
 
-        /// <summary>Reads the current token as an unsigned 256-bit integer.</summary>
-        public BigInteger GetHexUInt256() => Reader.GetHexBytes().ToUInt256();
+        /// <summary>Reads the current token, a <c>0x</c>-prefixed hex string, as an unsigned 256-bit word.</summary>
+        /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
+        /// <exception cref="FormatException">A character after the prefix is not a hexadecimal digit.</exception>
+        public UInt256 GetHexUInt256() => Reader.GetStringOptimized().HexToUInt256();
 
         /// <summary>Reads the current token as a signed 256-bit integer.</summary>
         public BigInteger GetHexInt256() => Reader.GetHexBytes().ToInt256();

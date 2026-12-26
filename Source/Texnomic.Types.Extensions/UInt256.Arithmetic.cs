@@ -311,6 +311,59 @@ public readonly partial struct UInt256
         }
     }
 
+    /// <summary>
+    /// Returns <c>floor(Left * Right / Denominator)</c>, computed on the full 512-bit product so
+    /// the multiplication cannot overflow. This is the <c>mulDiv</c> of fixed-point contract
+    /// libraries; it is not an EVM opcode, so it reports errors instead of returning zero.
+    /// </summary>
+    /// <param name="Left">The multiplicand.</param>
+    /// <param name="Right">The multiplier.</param>
+    /// <param name="Denominator">The divisor.</param>
+    /// <exception cref="DivideByZeroException"><paramref name="Denominator"/> is zero.</exception>
+    /// <exception cref="OverflowException">The quotient is 2^256 or more.</exception>
+    public static UInt256 MulDiv(UInt256 Left, UInt256 Right, UInt256 Denominator)
+        => MulDivRemainder(Left, Right, Denominator, out _);
+
+    /// <summary>
+    /// Returns <c>ceiling(Left * Right / Denominator)</c>, computed on the full 512-bit product.
+    /// </summary>
+    /// <param name="Left">The multiplicand.</param>
+    /// <param name="Right">The multiplier.</param>
+    /// <param name="Denominator">The divisor.</param>
+    /// <exception cref="DivideByZeroException"><paramref name="Denominator"/> is zero.</exception>
+    /// <exception cref="OverflowException">The rounded quotient is 2^256 or more.</exception>
+    public static UInt256 MulDivRoundingUp(UInt256 Left, UInt256 Right, UInt256 Denominator)
+    {
+        var Quotient = MulDivRemainder(Left, Right, Denominator, out var Remainder);
+
+        if (Remainder.IsZero)
+            return Quotient;
+
+        if (Quotient == MaxValue)
+            throw new OverflowException($"The Quotient Does Not Fit In A {nameof(UInt256)}.");
+
+        return unchecked(Quotient + One);
+    }
+
+    private static UInt256 MulDivRemainder(in UInt256 Left, in UInt256 Right, in UInt256 Denominator, out UInt256 Remainder)
+    {
+        if (Denominator.IsZero)
+            throw new DivideByZeroException();
+
+        Span<ulong> Product = stackalloc ulong[8];
+
+        Span<ulong> Quotient = stackalloc ulong[8];
+
+        MultiplyFull(Left, Right, Product);
+
+        Remainder = DivideLimbs(Product, Denominator, Quotient);
+
+        if ((Quotient[4] | Quotient[5] | Quotient[6] | Quotient[7]) is not 0)
+            throw new OverflowException($"The Quotient Does Not Fit In A {nameof(UInt256)}.");
+
+        return new UInt256(Quotient[0], Quotient[1], Quotient[2], Quotient[3]);
+    }
+
     /// <summary>Returns the two's complement negation, 2^256 - <paramref name="Value"/> modulo 2^256.</summary>
     /// <param name="Value">The operand.</param>
     public static UInt256 Negate(UInt256 Value) => unchecked(-Value);

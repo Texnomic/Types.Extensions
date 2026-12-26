@@ -1,0 +1,38 @@
+namespace Texnomic.Types.Extensions.Json;
+
+/// <summary>
+/// <see cref="JsonConverter{T}"/> that reads and writes <see cref="UInt256"/> values as
+/// <c>0x</c>-prefixed lowercase hexadecimal strings with no leading zeros, the Ethereum JSON-RPC
+/// <c>quantity</c> encoding. Zero is <c>0x0</c>.
+/// </summary>
+/// <remarks>
+/// <para>
+/// On read, any <c>0x</c>-prefixed hex string of up to 64 digits is accepted, with or without
+/// leading zeros and in either letter case.
+/// </para>
+/// <para>
+/// Only values are supported. Using <see cref="UInt256"/> as a dictionary key is not, because
+/// the key format (hexadecimal or decimal) differs between callers and has not been decided.
+/// </para>
+/// </remarks>
+/// <example>
+/// <code>
+/// var Options = new JsonSerializerOptions
+/// {
+///     Converters = { new HexUInt256JsonConverter() },
+/// };
+///
+/// UInt256 Value = JsonSerializer.Deserialize&lt;UInt256&gt;("\"0x1a\"", Options); // 26
+/// string Json = JsonSerializer.Serialize(Value, Options);                        // "0x1a"
+/// </code>
+/// </example>
+public sealed class HexUInt256JsonConverter : JsonConverter<UInt256>
+{
+    /// <inheritdoc />
+    public override UInt256 Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        => reader.GetHexUInt256();
+
+    /// <inheritdoc />
+    public override void Write(Utf8JsonWriter writer, UInt256 value, JsonSerializerOptions options)
+        => writer.WriteStringValue(value.ToString());
+}
