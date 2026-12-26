@@ -192,20 +192,20 @@ public sealed class Utf8JsonReaderExtensionsTests
 
     [Theory(DisplayName = "Every Hex Reader Reports A Failure As A JsonException With The Cause Inside.")]
     [InlineData("GetHexBytes", "\"0xzz\"", typeof(FormatException))]
-    [InlineData("GetHexBytes", "\"\"", typeof(ArgumentOutOfRangeException))]
-    [InlineData("GetHexBytes", "\"0\"", typeof(IndexOutOfRangeException))]
+    [InlineData("GetHexBytes", "\"\"", typeof(FormatException))]
+    [InlineData("GetHexBytes", "\"0\"", typeof(FormatException))]
     [InlineData("GetHexBigDecimal", "\"0xzz\"", typeof(FormatException))]
-    [InlineData("GetHexBigDecimal", "\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("GetHexBigDecimal", "\"\"", typeof(FormatException))]
     [InlineData("GetHexBigDecimalScaled", "\"0xzz\"", typeof(FormatException))]
     [InlineData("GetHexUInt64", "\"0xzz\"", typeof(FormatException))]
     [InlineData("GetHexUInt64", "\"0x10000000000000000\"", typeof(OverflowException))]
-    [InlineData("GetHexUInt64", "\"0\"", typeof(IndexOutOfRangeException))]
+    [InlineData("GetHexUInt64", "\"0\"", typeof(FormatException))]
     [InlineData("GetHexInt64", "\"0xzz\"", typeof(FormatException))]
     [InlineData("GetHexInt64", "\"0x10000000000000000\"", typeof(OverflowException))]
     [InlineData("GetHexUInt32", "\"0xzz\"", typeof(FormatException))]
     [InlineData("GetHexUInt32", "\"0x100000000\"", typeof(OverflowException))]
     [InlineData("GetHexUInt32", "\"0x00000000000000000000000000000000000000000000000000000001ffffffff\"", typeof(OverflowException))]
-    [InlineData("GetHexUInt32", "\"\"", typeof(ArgumentOutOfRangeException))]
+    [InlineData("GetHexUInt32", "\"\"", typeof(FormatException))]
     [InlineData("GetHexInt32", "\"0xzz\"", typeof(FormatException))]
     [InlineData("GetHexInt32", "\"0x100000000\"", typeof(OverflowException))]
     public void ReadersWrapFailures(string Member, string Json, Type Cause)
@@ -235,25 +235,97 @@ public sealed class Utf8JsonReaderExtensionsTests
         Assert.Equal(Expected, Value);
     }
 
-    [Theory(DisplayName = "Pinned: The Older Hex Readers Read A Number Token As Zero And Drop An Unchecked Prefix.")]
-    [InlineData("GetHexUInt64", "26", "0")]
-    [InlineData("GetHexUInt32", "26", "0")]
-    [InlineData("GetHexBigDecimal", "26", "0")]
-    [InlineData("GetHexBytes", "26", "")]
-    [InlineData("GetHexUInt64", "\"1234\"", "52")]
-    [InlineData("GetHexUInt32", "\"1234\"", "52")]
-    [InlineData("GetHexBigDecimal", "\"1234\"", "52")]
-    [InlineData("GetHexBytes", "\"1234\"", "34")]
-    public void OlderReadersLeniency(string Member, string Json, string Expected)
+    [Theory(DisplayName = "The Older Hex Readers Reject A Token That Is Not A String And A String Without The 0x Prefix.")]
+    [InlineData("GetHexBytes", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexBytes", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexBytes", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexBytes", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexBytes", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexBytes", "\"\\u0030x1a\"", typeof(FormatException))]
+    [InlineData("GetHexBigDecimal", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimal", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimal", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimal", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexBigDecimal", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexBigDecimalScaled", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimalScaled", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimalScaled", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexBigDecimalScaled", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexBigDecimalScaled", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexUInt64", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt64", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt64", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt64", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexUInt64", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexInt64", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt64", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt64", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt64", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexInt64", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexUInt32", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt32", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt32", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexUInt32", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexUInt32", "\"x012\"", typeof(FormatException))]
+    [InlineData("GetHexInt32", "26", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt32", "true", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt32", "null", typeof(InvalidOperationException))]
+    [InlineData("GetHexInt32", "\"1234\"", typeof(FormatException))]
+    [InlineData("GetHexInt32", "\"x012\"", typeof(FormatException))]
+    public void OlderReadersAreStrict(string Member, string Json, Type Cause)
     {
-        // Act: pre-existing leniency, left unchanged and pinned so that a change is deliberate.
-        // The token type is not checked and the first two characters are dropped unseen, so
-        // the number 26 reads as zero and "1234" as 0x34. Whether to make these readers strict
-        // is a follow-up question in docs/decisions/0002-uint256-helpers.md.
+        // Act: a number used to read as zero, and "1234" as 0x34, because the token type was
+        // not checked and the first two characters were dropped unseen.
+        var Error = Record.Exception(() => Call(Member, Json));
+
+        // Assert
+        Assert.IsType<JsonException>(Error);
+
+        Assert.IsType(Cause, Error.InnerException);
+    }
+
+    [Theory(DisplayName = "The Older Hex Readers Accept Either Case Of The Prefix.")]
+    [InlineData("GetHexBytes", "\"0x1a\"", "1A")]
+    [InlineData("GetHexBytes", "\"0X1a\"", "1A")]
+    [InlineData("GetHexBigDecimal", "\"0x1a\"", "26")]
+    [InlineData("GetHexBigDecimal", "\"0X1a\"", "26")]
+    [InlineData("GetHexUInt64", "\"0x1a\"", "26")]
+    [InlineData("GetHexUInt64", "\"0X1a\"", "26")]
+    [InlineData("GetHexInt64", "\"0x1a\"", "26")]
+    [InlineData("GetHexInt64", "\"0X1a\"", "26")]
+    [InlineData("GetHexUInt32", "\"0x1a\"", "26")]
+    [InlineData("GetHexUInt32", "\"0X1a\"", "26")]
+    [InlineData("GetHexInt32", "\"0x1a\"", "26")]
+    [InlineData("GetHexInt32", "\"0X1a\"", "26")]
+    public void OlderReadersAcceptPrefixForms(string Member, string Json, string Expected)
+    {
+        // Act
         var Value = Call(Member, Json);
 
         // Assert
         Assert.Equal(Expected, Value);
+    }
+
+    [Fact(DisplayName = "The Prefix Check Does Not Depend On What An Earlier Read Did To A Pooled String.")]
+    public void OlderReadersPrefixCheckIgnoresPooledString()
+    {
+        // Arrange: reading "0x123" aligns the pooled string in place to "0123", which no longer
+        // starts with the prefix. The same text must read the same the second time.
+        const string Json = "\"0x123\"";
+
+        // Act
+        var First = Call("GetHexUInt32", Json);
+
+        var Second = Call("GetHexUInt32", Json);
+
+        var Third = Call("GetHexBytes", Json);
+
+        // Assert
+        Assert.Equal("291", First);
+
+        Assert.Equal("291", Second);
+
+        Assert.Equal("0123", Third);
     }
 
     /// <summary>Calls one reader extension on the first token of <paramref name="Json"/> and returns its result as text.</summary>
