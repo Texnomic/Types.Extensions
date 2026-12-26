@@ -9,7 +9,7 @@ namespace Texnomic.Types.Extensions.Json;
 /// <para>
 /// On read, the token must be a JSON string that starts with <c>0x</c> or <c>0X</c> and
 /// carries up to 64 hex digits, with or without leading zeros and in either letter case. A
-/// bare <c>0x</c> is read as zero. Anything else (a number, <c>null</c>, a missing prefix, a
+/// bare <c>0x</c> is rejected. Anything else (a number, <c>null</c>, a missing prefix, a
 /// character that is not a hex digit, more than 64 digits) throws <see cref="JsonException"/>,
 /// with the cause as its inner exception.
 /// </para>

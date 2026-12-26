@@ -3,7 +3,6 @@ namespace Texnomic.Types.Extensions.Tests;
 public sealed class Utf8JsonReaderExtensionsTests
 {
     [Theory(DisplayName = "GetHexUInt256 Reads A Prefixed String Token.")]
-    [InlineData("\"0x\"", "0")]
     [InlineData("\"0x0\"", "0")]
     [InlineData("\"0x1\"", "1")]
     [InlineData("\"0X1a\"", "1a")]
@@ -334,5 +333,32 @@ public sealed class Utf8JsonReaderExtensionsTests
         Assert.IsType<Int256>(Value);
 
         Assert.Equal((Int256)(-2), Value);
+    }
+
+    [Theory(DisplayName = "GetHexUInt256 And GetHexInt256 Reject A Bare Prefix, And GetHexBytes Still Reads It As Empty.")]
+    [InlineData("\"0x\"")]
+    [InlineData("\"0X\"")]
+    public void BarePrefix(string Json)
+    {
+        // Act
+        var Unsigned = Record.Exception(() => Read(Json));
+
+        var Signed = Record.Exception(() =>
+        {
+            var Reader = new Utf8JsonReader(Encoding.UTF8.GetBytes(Json));
+
+            Reader.Read();
+
+            return Reader.GetHexInt256();
+        });
+
+        // Assert
+        Assert.IsType<JsonException>(Unsigned);
+
+        Assert.IsType<FormatException>(Unsigned.InnerException);
+
+        Assert.IsType<JsonException>(Signed);
+
+        Assert.Equal(string.Empty, Call("GetHexBytes", Json));
     }
 }

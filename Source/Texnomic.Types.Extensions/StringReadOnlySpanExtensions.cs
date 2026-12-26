@@ -36,10 +36,10 @@ public static class StringReadOnlySpanExtensions
         /// </para>
         /// <para>
         /// Up to 64 digits follow the prefix, in either letter case, with or without leading
-        /// zeros. A bare prefix with no digits is zero.
+        /// zeros. A bare prefix with no digits is rejected: at least one digit is required.
         /// </para>
         /// </remarks>
-        /// <exception cref="FormatException">The text does not start with <c>0x</c>, <c>0X</c> or <c>00</c>, or a character after the prefix is not a hexadecimal digit.</exception>
+        /// <exception cref="FormatException">The text does not start with <c>0x</c>, <c>0X</c> or <c>00</c>, no digit follows the prefix, or a character after it is not a hexadecimal digit.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
         public UInt256 HexToUInt256()
         {
@@ -53,8 +53,17 @@ public static class StringReadOnlySpanExtensions
         /// Parses the <c>0x</c>-prefixed hex span into a signed 256-bit word in two's complement:
         /// the sign is bit 255. Fewer than 64 digits are zero-extended, so <c>0xff</c> is 255.
         /// </summary>
+        /// <exception cref="FormatException">No digit follows the prefix.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        public Int256 HexToInt256() => Value.HexToBytes().ToInt256();
+        public Int256 HexToInt256()
+        {
+            var Bytes = Value.HexToBytes();
+
+            if (Bytes.Length is 0)
+                throw new FormatException("The Value Has No Digit After The 0x Prefix.");
+
+            return Bytes.ToInt256();
+        }
 
         /// <summary>Parses the <c>0x</c>-prefixed hex span into an unsigned 64-bit integer.</summary>
         public ulong HexToUInt64() => Value.HexToBytes().ToUInt64();
@@ -81,9 +90,12 @@ public static class StringReadOnlySpanExtensions
         }
     }
 
-    /// <summary>Reads up to 64 hexadecimal digits, most significant first, into a word.</summary>
+    /// <summary>Reads 1 to 64 hexadecimal digits, most significant first, into a word.</summary>
     internal static UInt256 ParseHexDigits(ReadOnlySpan<char> Digits)
     {
+        if (Digits.IsEmpty)
+            throw new FormatException("The Value Has No Digit After The 0x Prefix.");
+
         if (Digits.Length > UInt256.Size * 2)
             throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits, Got {Digits.Length}.");
 

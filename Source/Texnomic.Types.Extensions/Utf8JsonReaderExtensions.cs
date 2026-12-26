@@ -46,11 +46,12 @@ public static class Utf8JsonReaderExtensions
         /// The token's UTF-8 bytes are parsed directly. No string is created and the shared
         /// string pool is not used, so the result does not depend on what another reader has
         /// done to a pooled string. JSON escape sequences are decoded first. The prefix is
-        /// required and may be <c>0x</c> or <c>0X</c>; a bare prefix is zero.
+        /// required and may be <c>0x</c> or <c>0X</c>, and at least one digit must follow it.
         /// </remarks>
         /// <exception cref="JsonException">
-        /// The token is not a string or a property name, the prefix is missing, a character
-        /// after it is not a hexadecimal digit, or there are more than 64 digits. The inner
+        /// The token is not a string or a property name, the prefix is missing, no digit
+        /// follows it, a character after it is not a hexadecimal digit, or there are more
+        /// than 64 digits. The inner
         /// exception says which.
         /// </exception>
         public UInt256 GetHexUInt256()

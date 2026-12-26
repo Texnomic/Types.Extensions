@@ -81,14 +81,18 @@ public sealed class HexUInt256JsonConverterTests
         Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UInt256>(Json, Options));
     }
 
-    [Fact(DisplayName = "A Bare Prefix Reads As Zero.")]
-    public void PrefixOnlyIsZero()
+    [Theory(DisplayName = "A Bare Prefix Is Rejected With A FormatException Inside The JsonException.")]
+    [InlineData("\"0x\"")]
+    [InlineData("\"0X\"")]
+    public void PrefixOnlyIsRejected(string Json)
     {
         // Act
-        var Value = JsonSerializer.Deserialize<UInt256>("\"0x\"", Options);
+        var Error = Record.Exception(() => JsonSerializer.Deserialize<UInt256>(Json, Options));
 
         // Assert
-        Assert.Equal(UInt256.Zero, Value);
+        Assert.IsType<JsonException>(Error);
+
+        Assert.IsType<FormatException>(Error.InnerException);
     }
 
     [Fact(DisplayName = "A Rejected Value Carries The Cause As The Inner Exception.")]
