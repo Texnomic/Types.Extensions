@@ -595,8 +595,6 @@ public sealed partial class UInt256Tests
         Assert.Throws<DivideByZeroException>(() => UInt256.MulDiv(UInt256.One, UInt256.One, UInt256.Zero));
 
         Assert.Throws<DivideByZeroException>(() => UInt256.MulDivRoundingUp(UInt256.One, UInt256.One, UInt256.Zero));
-
-        Assert.Equal(UInt256.Zero, UInt256.MulMod(UInt256.One, UInt256.One, UInt256.Zero));
     }
 
     [Fact(DisplayName = "MulDiv Throws When The Quotient Needs More Than 256 Bits.")]

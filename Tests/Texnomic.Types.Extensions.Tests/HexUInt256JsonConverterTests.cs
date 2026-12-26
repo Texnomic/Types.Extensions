@@ -65,14 +65,40 @@ public sealed class HexUInt256JsonConverterTests
         Assert.Equal(Json, Back);
     }
 
-    [Fact(DisplayName = "A Quantity Wider Than 256 Bits Is Rejected.")]
-    public void RejectsWide()
+    [Theory(DisplayName = "Anything That Is Not A Prefixed Hexadecimal String Of Up To 64 Digits Is A JsonException.")]
+    [InlineData("26")]
+    [InlineData("null")]
+    [InlineData("true")]
+    [InlineData("\"\"")]
+    [InlineData("\"0\"")]
+    [InlineData("\"1234\"")]
+    [InlineData("\"0xzz\"")]
+    [InlineData("\"0x10000000000000000000000000000000000000000000000000000000000000000\"")]
+    public void RejectsMalformed(string Json)
     {
-        // Arrange: 65 digits.
-        var Json = $"\"0x1{new string('0', 64)}\"";
+        // Assert: a number, null, a boolean, an empty string, one character, a missing prefix,
+        // a bad digit, and 65 digits.
+        Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UInt256>(Json, Options));
+    }
+
+    [Fact(DisplayName = "A Bare Prefix Reads As Zero.")]
+    public void PrefixOnlyIsZero()
+    {
+        // Act
+        var Value = JsonSerializer.Deserialize<UInt256>("\"0x\"", Options);
 
         // Assert
-        Assert.Throws<ArgumentException>(() => JsonSerializer.Deserialize<UInt256>(Json, Options));
+        Assert.Equal(UInt256.Zero, Value);
+    }
+
+    [Fact(DisplayName = "A Rejected Value Carries The Cause As The Inner Exception.")]
+    public void RejectionCause()
+    {
+        // Act
+        var Error = Assert.Throws<JsonException>(() => JsonSerializer.Deserialize<UInt256>("\"1234\"", Options));
+
+        // Assert
+        Assert.IsType<FormatException>(Error.InnerException);
     }
 
     [Fact(DisplayName = "The BigInteger Converter Writes The Same Text For The Same Value.")]

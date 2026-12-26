@@ -27,25 +27,26 @@ public static class StringReadOnlySpanExtensions
         /// Parses the <c>0x</c>-prefixed hex span into an unsigned 256-bit word. The digits are
         /// read directly: nothing is allocated and the input is not modified, whatever its length.
         /// </summary>
+        /// <remarks>
+        /// <para>
+        /// Like every member of this class, it assumes the two-character prefix and skips it
+        /// without looking at it. That is deliberate: <c>HexToBytes</c> aligns an odd-length
+        /// payload by overwriting the <c>x</c> with a <c>0</c> in place, so a string that has
+        /// been through it legitimately reads <c>00abc</c>, and must still parse to the same value.
+        /// </para>
+        /// <para>
+        /// Up to 64 digits follow the prefix, in either letter case, with or without leading
+        /// zeros. A bare prefix with no digits is zero.
+        /// </para>
+        /// </remarks>
+        /// <exception cref="FormatException">The text is shorter than the prefix, or a character after it is not a hexadecimal digit.</exception>
         /// <exception cref="ArgumentException">There are more than 64 hexadecimal digits.</exception>
-        /// <exception cref="FormatException">A character after the prefix is not a hexadecimal digit.</exception>
         public UInt256 HexToUInt256()
         {
-            var Digits = Value[2..];
+            if (Value.Length < 2)
+                throw new FormatException("The Text Is Shorter Than The 0x Prefix.");
 
-            if (Digits.Length > UInt256.Size * 2)
-                throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits, Got {Digits.Length}.");
-
-            Span<ulong> Limbs = stackalloc ulong[4];
-
-            Limbs.Clear();
-
-            // The last digit is the least significant nibble: digit N from the end lands in
-            // limb N / 16, shifted by (N % 16) * 4 bits.
-            for (var Position = 0; Position < Digits.Length; Position++)
-                Limbs[Position >> 4] |= HexDigit(Digits[Digits.Length - 1 - Position]) << ((Position & 15) * 4);
-
-            return new UInt256(Limbs[0], Limbs[1], Limbs[2], Limbs[3]);
+            return ParseHexDigits(Value[2..]);
         }
 
         /// <summary>Parses the <c>0x</c>-prefixed hex span into a signed 256-bit integer (two's-complement).</summary>
@@ -74,6 +75,24 @@ public static class StringReadOnlySpanExtensions
 
             return Convert.FromHexString(Value);
         }
+    }
+
+    /// <summary>Reads up to 64 hexadecimal digits, most significant first, into a word.</summary>
+    internal static UInt256 ParseHexDigits(ReadOnlySpan<char> Digits)
+    {
+        if (Digits.Length > UInt256.Size * 2)
+            throw new ArgumentException($"A {nameof(UInt256)} Takes At Most {UInt256.Size * 2} Hexadecimal Digits, Got {Digits.Length}.");
+
+        Span<ulong> Limbs = stackalloc ulong[4];
+
+        Limbs.Clear();
+
+        // The last digit is the least significant nibble: digit N from the end lands in
+        // limb N / 16, shifted by (N % 16) * 4 bits.
+        for (var Position = 0; Position < Digits.Length; Position++)
+            Limbs[Position >> 4] |= HexDigit(Digits[Digits.Length - 1 - Position]) << ((Position & 15) * 4);
+
+        return new UInt256(Limbs[0], Limbs[1], Limbs[2], Limbs[3]);
     }
 
     private static ulong HexDigit(char Digit)
