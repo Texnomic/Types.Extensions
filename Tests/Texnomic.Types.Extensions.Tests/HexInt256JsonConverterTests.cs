@@ -35,7 +35,6 @@ public sealed class HexInt256JsonConverterTests
     [Theory(DisplayName = "Read Zero-Extends A Short Word And Accepts Either Letter Case.")]
     [InlineData("\"0xff\"", "255")]
     [InlineData("\"0XFF\"", "255")]
-    [InlineData("\"0x\"", "0")]
     [InlineData("\"0x0\"", "0")]
     [InlineData("\"0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF\"", "-1")]
     [InlineData("\"0x\\u0066f\"", "255")]
@@ -62,6 +61,8 @@ public sealed class HexInt256JsonConverterTests
     [InlineData("\"0xzz\"")]
     [InlineData("\"0x 1\"")]
     [InlineData("\"0x10000000000000000000000000000000000000000000000000000000000000000\"")]
+    [InlineData("\"0x\"")]
+    [InlineData("\"0X\"")]
     [InlineData("[]")]
     [InlineData("{}")]
     public void ReadMalformed(string Json)

@@ -3,7 +3,6 @@ namespace Texnomic.Types.Extensions.Tests;
 public sealed class StringReadOnlySpanExtensionsTests
 {
     [Theory(DisplayName = "HexToUInt256 Parses A Prefixed Character Span Of Up To 64 Digits.")]
-    [InlineData("0x", "0")]
     [InlineData("0x1", "1")]
     [InlineData("0xabc", "abc")]
     [InlineData("0xffffffffffffffff", "ffffffffffffffff")]

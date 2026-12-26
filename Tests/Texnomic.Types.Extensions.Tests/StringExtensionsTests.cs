@@ -3,7 +3,6 @@ namespace Texnomic.Types.Extensions.Tests;
 public sealed class StringExtensionsTests
 {
     [Theory(DisplayName = "HexToUInt256 Parses A Prefixed String Of Up To 64 Digits.")]
-    [InlineData("0x", "0")]
     [InlineData("0x0", "0")]
     [InlineData("0x1", "1")]
     [InlineData("0xabc", "abc")]
@@ -151,5 +150,39 @@ public sealed class StringExtensionsTests
         Assert.IsType<Int256>(Value);
 
         Assert.Equal((Int256)(-2), Value);
+    }
+
+    [Theory(DisplayName = "HexToUInt256 And HexToInt256 Reject A Bare Prefix.")]
+    [InlineData("0x")]
+    [InlineData("0X")]
+    [InlineData("00")]
+    public void BarePrefix(string Text)
+    {
+        // Assert: fresh strings, because HexToBytes aligns its input in place.
+        Assert.Throws<FormatException>(() => new string(Text.AsSpan()).HexToUInt256());
+
+        Assert.Throws<FormatException>(() => new string(Text.AsSpan()).AsSpan().HexToUInt256());
+
+        if (Text is not "00")
+        {
+            Assert.Throws<FormatException>(() => new string(Text.AsSpan()).HexToInt256());
+
+            Assert.Throws<FormatException>(() => new string(Text.AsSpan()).AsSpan().HexToInt256());
+        }
+    }
+
+    [Fact(DisplayName = "The Byte And Any-Length Helpers Still Read A Bare Prefix As Empty.")]
+    public void BarePrefixElsewhere()
+    {
+        // Assert: empty data is a real answer from a node; only the fixed-width word members reject it.
+        Assert.Empty(new string("0x".AsSpan()).HexToBytes());
+
+        Assert.Equal(UInt256.Zero, Array.Empty<byte>().ToUInt256());
+
+        Assert.Equal(Int256.Zero, Array.Empty<byte>().ToInt256());
+
+        Assert.True(UInt256.TryParse("0x0", CultureInfo.InvariantCulture, out _));
+
+        Assert.False(UInt256.TryParse("0x", CultureInfo.InvariantCulture, out _));
     }
 }

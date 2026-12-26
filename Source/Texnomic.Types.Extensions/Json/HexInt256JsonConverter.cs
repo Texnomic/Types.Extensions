@@ -14,7 +14,7 @@ namespace Texnomic.Types.Extensions.Json;
 /// On read, the rules are those of <see cref="HexUInt256JsonConverter"/>: the token must be a
 /// JSON string that starts with <c>0x</c> or <c>0X</c> and carries up to 64 hex digits in
 /// either letter case. Fewer than 64 digits are zero-extended, so <c>0xff</c> is 255, and a
-/// bare <c>0x</c> is zero. Anything else (a number, <c>null</c>, a missing prefix, a minus
+/// bare <c>0x</c> is rejected. Anything else (a number, <c>null</c>, a missing prefix, a minus
 /// sign, a character that is not a hex digit, more than 64 digits) throws
 /// <see cref="JsonException"/>, with the cause as its inner exception.
 /// </para>
