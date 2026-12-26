@@ -58,8 +58,8 @@ public sealed class StringExtensionsTests
     [Fact(DisplayName = "HexToUInt256 Still Parses A String That HexToBytes Has Aligned In Place.")]
     public void HexToUInt256AfterAlignment()
     {
-        // Arrange: after HexToBytes the same string reads "00abc". HexToUInt256 skips the two
-        // prefix characters without checking them precisely so that this keeps working.
+        // Arrange: after HexToBytes the same string reads "00abc". HexToUInt256 accepts "00" as
+        // a prefix precisely so that this keeps working.
         var Text = new string(['0', 'x', 'a', 'b', 'c']);
 
         _ = Text.HexToBytes();
@@ -79,6 +79,18 @@ public sealed class StringExtensionsTests
 
         // Assert
         Assert.Throws<ArgumentException>(() => Text.HexToUInt256());
+    }
+
+    [Theory(DisplayName = "HexToUInt256 Rejects Text That Does Not Start With 0x, 0X Or 00.")]
+    [InlineData("1234")]
+    [InlineData("ab")]
+    [InlineData("x1")]
+    [InlineData("1x00")]
+    [InlineData("0b11")]
+    public void HexToUInt256MissingPrefix(string Text)
+    {
+        // Assert: "1234" used to read as 0x34, with the first two characters dropped unseen.
+        Assert.Throws<FormatException>(() => Text.HexToUInt256());
     }
 
     [Theory(DisplayName = "HexToUInt256 Rejects Text That Is Too Short Or Has A Character That Is Not A Hexadecimal Digit.")]

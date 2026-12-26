@@ -214,18 +214,13 @@ public readonly partial struct UInt256
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative or needs more than 256 bits.</exception>
     public static explicit operator UInt256(BigInteger Value) => FromBigInteger(Value);
 
-    /// <summary>Converts a signed 32-bit integer that is not negative.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is negative.</exception>
-    public static explicit operator UInt256(int Value) => FromInt64(Value);
-
-    /// <summary>Converts a signed 64-bit integer that is not negative.</summary>
-    /// <param name="Value">The value to convert.</param>
-    /// <exception cref="OverflowException"><paramref name="Value"/> is negative.</exception>
-    public static explicit operator UInt256(long Value) => FromInt64(Value);
-
-    /// <summary>Converts a signed 64-bit integer that is not negative.</summary>
-    /// <param name="Value">The value to convert.</param>
+    /// <summary>
+    /// Converts a signed integer that is not negative. This is a method and not a conversion
+    /// operator on purpose: an operator from <see cref="int"/> or <see cref="long"/> makes a
+    /// cast from <see cref="uint"/>, <see cref="ushort"/>, <see cref="byte"/> or
+    /// <see cref="char"/> ambiguous with the implicit conversion from <see cref="ulong"/>.
+    /// </summary>
+    /// <param name="Value">The value to convert; an <see cref="int"/> widens to it.</param>
     /// <exception cref="OverflowException"><paramref name="Value"/> is negative.</exception>
     public static UInt256 FromInt64(long Value)
         => Value >= 0

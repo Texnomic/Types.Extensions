@@ -45,9 +45,10 @@ public sealed class StringReadOnlySpanExtensionsTests
         Assert.Throws<ArgumentException>(() => Text.AsSpan().HexToUInt256());
     }
 
-    [Theory(DisplayName = "HexToUInt256 Rejects A Character Span That Is Too Short Or Not Hexadecimal.")]
+    [Theory(DisplayName = "HexToUInt256 Rejects A Character Span That Is Too Short, Unprefixed Or Not Hexadecimal.")]
     [InlineData("")]
     [InlineData("0")]
+    [InlineData("1234")]
     [InlineData("0xzz")]
     public void HexToUInt256Malformed(string Text)
     {
