@@ -26,6 +26,16 @@ The next version is intended to be **2.0.0**, because of the breaking changes be
 - `HexToUInt256` requires its first two characters to be `0x`, `0X` or `00` (the form `HexToBytes` leaves behind) and throws `FormatException` otherwise, or on a character that is not a hex digit. It used to drop the first two characters unseen, so `"1234"` read as `0x34`. It no longer goes through `HexToBytes`.
 
 ### Added
+- `Int256`: a signed 256-bit two's complement integer, the EVM word as the signed opcodes and the ABI type `int256` read it. A `readonly struct` over one `UInt256`: the same four limbs, no limb arithmetic of its own, no allocation.
+  - Implements `IBinaryInteger<Int256>`, `ISignedNumber<Int256>` and `IMinMaxValue<Int256>`. Operators keep their .NET meaning: `+`, `-`, `*` wrap and throw `OverflowException` in a `checked` context; `/` and `%` truncate toward zero, throw on a zero divisor, and throw `OverflowException` for `MinValue / -1` as `Int128` does; comparisons are signed; `>>` is arithmetic and `>>>` logical.
+  - EVM semantics as named methods that never throw: `Add`, `Subtract`, `Multiply`, `Negate`, `Divide` and `Mod` (`SDIV` and `SMOD`: zero divisor gives zero, `MinValue / -1` gives `MinValue`), `ShiftLeft` and `ShiftRight` (`int` count first, saturating at 256; `ShiftRight` is `SAR`).
+  - Conversions: implicit from `long` and `Int128`, explicit to `int`, `long` and `Int128` (truncating, or throwing when `checked`), implicit to and explicit from `BigInteger`, and explicit to and from `UInt256` (the same bits when unchecked, by value when `checked`). `UInt256.AsSigned()` and `Int256.AsUnsigned()` reinterpret the bits in any context.
+  - Bytes are always 32 bytes of two's complement. `new Int256(ReadOnlySpan<byte>)` zero-extends shorter input, so one byte `0xff` is 255.
+  - `ToString()` is invariant decimal with a leading minus; `AsHex()` is the full 64-digit word; `Parse` and `TryParse` read decimal, or a `0x` word zero-extended when short.
+- `HexInt256JsonConverter`: reads and writes `Int256` as the full `0x` two's complement word. Every malformed value is a `JsonException`.
+- `UInt256.AsSigned()`.
+- `Int256Benchmarks`: `Int256` against `BigInteger` for add, multiply, divide and compare.
+- `docs/decisions/0003-int256.md`.
 - `BigInteger.ToInt256Bytes`, `TryWriteInt256Bytes` and `AsInt256Hex`: a signed value as exactly 32 bytes (or 64 hex digits) of two's complement, the write side of `ToInt256`. The pair round-trips every value from -2^255 to 2^255 - 1; a value outside that range throws `OverflowException`. `ToBytes`, `TryWriteBytes` and `AsPaddedHex` are unchanged.
 - `ToBigInteger` on `byte[]`, `ReadOnlySpan<byte>` and `Span<byte>`: an unsigned integer of any length. The `BigDecimal` helpers and `HexBigIntegerJsonConverter` use it and stay unbounded.
 - `UInt256.MulDiv` and `UInt256.MulDivRoundingUp`: `Left * Right / Denominator` on the full 512-bit product. They throw `DivideByZeroException` on a zero denominator and `OverflowException` when the quotient does not fit.
